@@ -25,7 +25,7 @@ export default function App() {
     <main className="dungeon-bg flex min-h-screen flex-col items-center gap-6 px-4 py-4 text-parchment sm:px-8">
       {/* Sous une fenêtre, le reste de la page ne répond plus (ni à la souris, ni au clavier). */}
       <div className="contents" inert={kicked || showResult}>
-        <Header />
+        <Header showTitle={!!lobby} />
         {screen}
       </div>
       {showResult && <ResultDialog result={result} />}
@@ -45,7 +45,7 @@ export default function App() {
 }
 
 /** Titre, bouton du son, état de la connexion. */
-function Header() {
+function Header({ showTitle }: { showTitle: boolean }) {
   const connected = useStore((s) => s.connected);
   const ping = useStore((s) => s.ping);
   const [muted, setMutedState] = useState(isMuted);
@@ -57,7 +57,8 @@ function Header() {
 
   return (
     <header className="flex w-full max-w-6xl flex-wrap items-center justify-between gap-3">
-      <h1 className="title-gothic text-4xl">Le Donjon du Savoir</h1>
+      {/* Sur l'accueil, le grand titre suffit. */}
+      <h1 className={`title-gothic text-4xl ${showTitle ? '' : 'invisible'}`}>Le Donjon du Savoir</h1>
       <div className="flex items-center gap-3 text-sm">
         <button type="button" onClick={toggleSound} className="border-2 border-ink bg-stone-800 px-2 py-1 font-semibold shadow-[0_3px_0_var(--color-ink)]">
           {muted ? 'Son coupé' : 'Son activé'}

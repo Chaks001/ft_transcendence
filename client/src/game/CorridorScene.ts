@@ -30,6 +30,9 @@ const CHAIN_SPACING = 420;
 
 interface HeroSprite {
   player: TeamPlayerView;
+  /** Place du héros au repos. */
+  homeX: number;
+  homeY: number;
   sprite: Character;
   label: Phaser.GameObjects.Text;
   bubble: Phaser.GameObjects.Text;
@@ -221,15 +224,17 @@ export class CorridorScene extends Phaser.Scene {
           .setOrigin(0.5, 1)
           .setDepth(710)
           .setVisible(false);
-        hero = { player, sprite, label, bubble };
+        hero = { player, sprite, label, bubble, homeX: 0, homeY: 0 };
         this.heroes.set(player.id, hero);
       }
       hero.player = player;
       // Deux rangs en quinconce : le rang du fond est un peu plus haut.
       const x = 420 - index * 80;
-      const y = FLOOR_Y - (index % 2) * 18;
+      const y = FLOOR_Y - (index % 2) * 18 - hero.sprite.info.lift;
+      hero.homeX = x;
+      hero.homeY = y;
       // Pas pendant un bond vers le monstre : le héros reviendra seul à sa place.
-      if (!this.tweens.isTweening(hero.sprite)) hero.sprite.setPosition(x, y - hero.sprite.info.lift);
+      if (!this.tweens.isTweening(hero.sprite)) hero.sprite.setPosition(x, y);
       hero.sprite.setDepth(y);
       hero.sprite.setAlpha(player.connected ? 1 : 0.45);
     });
@@ -258,8 +263,9 @@ export class CorridorScene extends Phaser.Scene {
   private onPhase(view: TeamView, first: boolean) {
     const newStep = view.step !== this.lastStep;
     this.lastStep = view.step;
-    // Marche pas finie (onglet en arrière-plan, petit retard) : on arrive tout de suite.
+    // Animations pas finies (onglet en arrière-plan, petit retard) : chacun reprend sa place tout de suite.
     if (view.phase !== 'walk' && this.walkTween?.isPlaying()) this.walkTween.complete();
+    this.resetActors();
     switch (view.phase) {
       case 'walk':
         this.startWalk(view, first);
@@ -286,6 +292,21 @@ export class CorridorScene extends Phaser.Scene {
         if (first) this.placeEncounter(view);
         this.playDefeat(first);
         break;
+    }
+  }
+
+  /** Arrête les bonds en cours : héros et monstre reviennent à leur place, tournés du bon côté. */
+  private resetActors() {
+    for (const hero of this.heroes.values()) {
+      if (!this.tweens.isTweening(hero.sprite)) continue;
+      this.tweens.killTweensOf(hero.sprite);
+      hero.sprite.setPosition(hero.homeX, hero.homeY).setFlipX(false);
+    }
+    const monster = this.monster;
+    // Un monstre vaincu peut être en train de disparaître : on le laisse.
+    if (monster && monster.view.hearts > 0 && this.tweens.isTweening(monster.sprite)) {
+      this.tweens.killTweensOf(monster.sprite);
+      monster.sprite.setX(monster.restX).setFlipX(true);
     }
   }
 
@@ -329,6 +350,7 @@ export class CorridorScene extends Phaser.Scene {
         this.placeDecor();
         this.heroesLoop('idle');
         if (this.monster) this.monster.sprite.x = this.monster.restX;
+        if (this.angel) this.angel.sprite.x = this.angel.glow.x = this.angel.rays.x = this.angel.restX;
         this.layoutMonsterUi();
       },
     });
@@ -428,14 +450,7 @@ export class CorridorScene extends Phaser.Scene {
         // Chaque héros bondit vers le monstre, frappe, puis revient à sa place.
         const home = hero.sprite.x;
         const reach = monster.restX - 120 - i * 26;
-        this.tweens.chain({
-          targets: hero.sprite,
-          tweens: [
-            { x: reach, duration: 220, delay: 200 + i * 110, ease: 'Quad.out', onStart: () => hero.sprite.playLoop('run') },
-            { x: reach, duration: 520, onStart: () => hero.sprite.playOnce('attack') },
-            { x: home, duration: 360, ease: 'Quad.inOut', onStart: () => hero.sprite.playLoop('idle') },
-          ],
-        });
+        this.lunge(hero.sprite, reach, home, 200 + i * 110, false);
         if (this.primary) playSlash(0.45 + i * 0.11);
       });
       this.time.delayedCall(700, () => {
@@ -455,14 +470,7 @@ export class CorridorScene extends Phaser.Scene {
     } else {
       // Le monstre bondit, frappe, et les héros encaissent.
       const home = monster.restX;
-      this.tweens.chain({
-        targets: monster.sprite,
-        tweens: [
-          { x: 560, duration: 250, delay: 200, ease: 'Quad.out' },
-          { x: 560, duration: 600, onStart: () => monster.sprite.playOnce('attack') },
-          { x: home, duration: 400, ease: 'Quad.inOut' },
-        ],
-      });
+      this.lunge(monster.sprite, 560, home, 200, true);
       this.time.delayedCall(750, () => {
         if (this.primary) playHurt();
         for (const hero of heroes) {
@@ -476,6 +484,39 @@ export class CorridorScene extends Phaser.Scene {
         this.tweens.add({ targets: this.flash, alpha: 0, duration: 400 });
       });
     }
+  }
+
+  /**
+   * Bond vers l'adversaire, attaque, puis retour à sa place (de dos). `facingLeft` : sens du personnage au repos.
+   * Des tweens simples enchaînés à la main : plus fiables qu'une chaîne de tweens quand l'un d'eux ne bouge pas.
+   */
+  private lunge(sprite: Character, reach: number, home: number, delay: number, facingLeft: boolean) {
+    this.tweens.add({
+      targets: sprite,
+      x: reach,
+      duration: 230,
+      delay,
+      ease: 'Quad.out',
+      onStart: () => sprite.playLoop('run'),
+      onComplete: () => {
+        sprite.playOnce('attack');
+        this.time.delayedCall(560, () => {
+          if (!sprite.active || sprite.anims.currentAnim?.key.endsWith('death')) return;
+          sprite.setFlipX(!facingLeft);
+          sprite.playLoop('run');
+          this.tweens.add({
+            targets: sprite,
+            x: home,
+            duration: 380,
+            ease: 'Quad.inOut',
+            onComplete: () => {
+              sprite.setFlipX(facingLeft);
+              sprite.playLoop('idle');
+            },
+          });
+        });
+      },
+    });
   }
 
   /** Éclats au point d'impact. */
