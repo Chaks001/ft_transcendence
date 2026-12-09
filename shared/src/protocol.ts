@@ -1,0 +1,173 @@
+// Messages échangés entre le client et le serveur (Socket.IO).
+// Les deux côtés importent ce fichier : renommer un message ou changer son contenu ici casse la compilation
+// de l'autre côté, au lieu de provoquer un bug silencieux.
+
+import type { AngelGift, CategoryId, Difficulty, HeroId, Mode, MonsterId, MonsterRank, TeamId } from './rules';
+
+// ---------- Salon ----------
+
+/** Pseudo accepté (lettres accentuées comprises). Vérifié par le client, puis par le serveur. */
+export const NAME_MAX_LENGTH = 16;
+export const NAME_PATTERN = new RegExp(`^[\\p{L}\\p{N} _.-]{2,${NAME_MAX_LENGTH}}$`, 'u');
+export const NAME_RULE = `Le pseudo doit faire 2 à ${NAME_MAX_LENGTH} caractères : lettres, chiffres, espaces, points et tirets.`;
+
+/** Longueur du code à donner à ses amis pour rejoindre un salon. */
+export const CODE_LENGTH = 4;
+
+export interface LobbyPlayer {
+  id: string;
+  name: string;
+  hero: HeroId;
+  team: TeamId;
+  isHost: boolean;
+  connected: boolean;
+}
+
+export interface LobbySettings {
+  mode: Mode;
+  categories: CategoryId[];
+  difficulty: Difficulty;
+}
+
+/** Un salon et ses joueurs. Il reste ouvert pendant et après la partie, pour rejouer. */
+export interface LobbyState {
+  code: string;
+  /** Aventure en solo : personne d'autre ne peut entrer. */
+  solo: boolean;
+  status: 'lobby' | 'playing';
+  /** Numéro de la dernière partie lancée ici (0 : aucune). Deux parties n'ont jamais le même. */
+  gameNumber: number;
+  players: LobbyPlayer[];
+  settings: LobbySettings;
+}
+
+/** Réponse du serveur à une demande. `error` est un message à afficher tel quel. */
+export type Reply = { ok: true } | { ok: false; error: string };
+export type Ack = (reply: Reply) => void;
+
+// ---------- Partie ----------
+
+/**
+ * Étape d'un groupe :
+ * - walk : le groupe marche vers la rencontre suivante ;
+ * - question : chacun vote en secret ;
+ * - reveal : votes dévoilés, coup porté ;
+ * - angel / angelReveal : choix du cadeau de l'ange, puis cadeau reçu ;
+ * - won / lost : boss final vaincu, ou plus de cœurs.
+ */
+export type Phase = 'walk' | 'question' | 'reveal' | 'angel' | 'angelReveal' | 'won' | 'lost';
+
+/** Une étape du parcours. */
+export type PathStep = { kind: 'monster'; monster: MonsterId; rank: MonsterRank } | { kind: 'angel' };
+
+export interface MonsterView {
+  id: MonsterId;
+  name: string;
+  rank: MonsterRank;
+  hearts: number;
+  maxHearts: number;
+}
+
+export interface QuestionView {
+  /** Numéro de la question dans la partie (à partir de 1). */
+  number: number;
+  category: CategoryId;
+  difficulty: Difficulty;
+  text: string;
+  choices: string[];
+}
+
+export interface RevealView {
+  correct: number;
+  /** Réponse retenue par le groupe, ou null : égalité ou aucun vote. */
+  teamAnswer: number | null;
+  /** hit : le groupe frappe le monstre. hurt : le monstre frappe le groupe. */
+  outcome: 'hit' | 'hurt';
+  /** Vrai si ce coup a vaincu le monstre. */
+  killed: boolean;
+  /** Vote de chaque joueur (null : pas de vote). */
+  votes: Record<string, number | null>;
+}
+
+export interface TeamPlayerView {
+  id: string;
+  name: string;
+  hero: HeroId;
+  connected: boolean;
+  /** A voté pour la question ou l'ange en cours (on ne dit pas quoi avant la révélation). */
+  voted: boolean;
+  xp: number;
+}
+
+/** Un groupe tel que le voit un joueur. Les questions et les votes d'un groupe adverse ne sont pas envoyés. */
+export interface TeamView {
+  team: TeamId;
+  name: string;
+  players: TeamPlayerView[];
+  hearts: number;
+  maxHearts: number;
+  path: PathStep[];
+  /** Étape en cours dans `path`. */
+  step: number;
+  phase: Phase;
+  /** Temps restant et durée totale de l'étape, en ms. */
+  phaseRemainingMs: number;
+  phaseDurationMs: number;
+  /** Augmente à chaque changement d'étape : le client sait ainsi quand jouer une animation. */
+  beat: number;
+  /** Monstre en face (ou celui vers lequel le groupe marche). */
+  monster: MonsterView | null;
+  question: QuestionView | null;
+  reveal: RevealView | null;
+  /** Votes pour l'ange, dévoilés avec le cadeau. */
+  angelVotes: Record<string, AngelGift | null> | null;
+  angelGift: AngelGift | null;
+  correctAnswers: number;
+  questionsAsked: number;
+}
+
+/** L'état de la partie vu par un joueur, envoyé à chaque changement. */
+export interface GameView {
+  mode: Mode;
+  you: { id: string; team: TeamId; vote: number | null; angelVote: AngelGift | null };
+  /** Le groupe du joueur d'abord, puis le groupe adverse en mode course. */
+  teams: TeamView[];
+}
+
+export interface GameResult {
+  mode: Mode;
+  /** Groupe gagnant. En aventure : 0 si le boss final est vaincu, sinon null. */
+  winner: TeamId | null;
+  teams: { team: TeamId; name: string; won: boolean; step: number; pathLength: number; hearts: number }[];
+  players: { id: string; name: string; hero: HeroId; team: TeamId; xp: number; correct: number; answered: number }[];
+  durationMs: number;
+}
+
+// ---------- Événements ----------
+
+/** Ce que le serveur envoie au client. */
+export interface ServerToClientEvents {
+  /** Juste après la connexion : l'identifiant du joueur, le même à chaque reconnexion. */
+  'server:welcome': (payload: { playerId: string }) => void;
+  /** null : le joueur n'est dans aucun salon. */
+  'lobby:state': (state: LobbyState | null) => void;
+  'game:state': (view: GameView) => void;
+  'game:over': (result: GameResult) => void;
+}
+
+/** Ce que le client envoie au serveur. */
+export interface ClientToServerEvents {
+  /** Le client mesure le temps que met la réponse à revenir. */
+  'client:ping': (ack: (pong: true) => void) => void;
+  'lobby:solo': (payload: { name: string }, ack: Ack) => void;
+  'lobby:create': (payload: { name: string }, ack: Ack) => void;
+  'lobby:join': (payload: { name: string; code: string }, ack: Ack) => void;
+  'lobby:setHero': (hero: HeroId, ack: Ack) => void;
+  'lobby:setTeam': (team: TeamId, ack: Ack) => void;
+  'lobby:setSettings': (settings: LobbySettings, ack: Ack) => void;
+  'lobby:start': (ack: Ack) => void;
+  'lobby:leave': () => void;
+  /** Vote pour une réponse (0 à 3), modifiable jusqu'à la fin du temps. */
+  'game:vote': (choice: number, ack: Ack) => void;
+  'game:angelVote': (gift: AngelGift, ack: Ack) => void;
+}

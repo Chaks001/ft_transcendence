@@ -1,0 +1,518 @@
+{
+  "knight": {
+    "frameWidth": 180,
+    "frameHeight": 180,
+    "originX": 0.5361,
+    "originY": 0.6333,
+    "scale": 1.529,
+    "height": 78,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 11,
+        "fps": 10,
+        "loop": true
+      },
+      "run": {
+        "frames": 8,
+        "fps": 12,
+        "loop": true
+      },
+      "attack": {
+        "frames": 7,
+        "fps": 14,
+        "loop": false
+      },
+      "hit": {
+        "frames": 4,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 11,
+        "fps": 10,
+        "loop": false
+      }
+    }
+  },
+  "wizard": {
+    "frameWidth": 231,
+    "frameHeight": 190,
+    "originX": 0.4784,
+    "originY": 0.7421,
+    "scale": 1.07,
+    "height": 92,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 6,
+        "fps": 8,
+        "loop": true
+      },
+      "run": {
+        "frames": 8,
+        "fps": 12,
+        "loop": true
+      },
+      "attack": {
+        "frames": 8,
+        "fps": 14,
+        "loop": false
+      },
+      "hit": {
+        "frames": 4,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 7,
+        "fps": 10,
+        "loop": false
+      }
+    }
+  },
+  "huntress": {
+    "frameWidth": 150,
+    "frameHeight": 150,
+    "originX": 0.5133,
+    "originY": 0.6467,
+    "scale": 1.714,
+    "height": 72,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 8,
+        "fps": 10,
+        "loop": true
+      },
+      "run": {
+        "frames": 8,
+        "fps": 12,
+        "loop": true
+      },
+      "attack": {
+        "frames": 5,
+        "fps": 12,
+        "loop": false
+      },
+      "hit": {
+        "frames": 3,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 8,
+        "fps": 10,
+        "loop": false
+      }
+    }
+  },
+  "fighter": {
+    "frameWidth": 200,
+    "frameHeight": 200,
+    "originX": 0.4725,
+    "originY": 0.61,
+    "scale": 1.538,
+    "height": 80,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 8,
+        "fps": 10,
+        "loop": true
+      },
+      "run": {
+        "frames": 8,
+        "fps": 12,
+        "loop": true
+      },
+      "attack": {
+        "frames": 6,
+        "fps": 14,
+        "loop": false
+      },
+      "hit": {
+        "frames": 4,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 6,
+        "fps": 10,
+        "loop": false
+      }
+    }
+  },
+  "skeleton": {
+    "frameWidth": 150,
+    "frameHeight": 150,
+    "originX": 0.55,
+    "originY": 0.6733,
+    "scale": 1.686,
+    "height": 86,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 4,
+        "fps": 6,
+        "loop": true
+      },
+      "attack": {
+        "frames": 8,
+        "fps": 12,
+        "loop": false
+      },
+      "hit": {
+        "frames": 4,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 4,
+        "fps": 8,
+        "loop": false
+      }
+    }
+  },
+  "goblin": {
+    "frameWidth": 150,
+    "frameHeight": 150,
+    "originX": 0.4967,
+    "originY": 0.6733,
+    "scale": 1.833,
+    "height": 66,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 4,
+        "fps": 6,
+        "loop": true
+      },
+      "attack": {
+        "frames": 8,
+        "fps": 14,
+        "loop": false
+      },
+      "hit": {
+        "frames": 4,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 4,
+        "fps": 8,
+        "loop": false
+      }
+    }
+  },
+  "mushroom": {
+    "frameWidth": 150,
+    "frameHeight": 150,
+    "originX": 0.5033,
+    "originY": 0.6733,
+    "scale": 1.838,
+    "height": 68,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 4,
+        "fps": 6,
+        "loop": true
+      },
+      "attack": {
+        "frames": 8,
+        "fps": 12,
+        "loop": false
+      },
+      "hit": {
+        "frames": 4,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 4,
+        "fps": 8,
+        "loop": false
+      }
+    }
+  },
+  "eye": {
+    "frameWidth": 150,
+    "frameHeight": 150,
+    "originX": 0.5133,
+    "originY": 0.62,
+    "scale": 1.818,
+    "height": 60,
+    "lift": 50,
+    "anims": {
+      "idle": {
+        "frames": 8,
+        "fps": 12,
+        "loop": true
+      },
+      "attack": {
+        "frames": 8,
+        "fps": 14,
+        "loop": false
+      },
+      "hit": {
+        "frames": 4,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 4,
+        "fps": 8,
+        "loop": false
+      }
+    }
+  },
+  "bat": {
+    "frameWidth": 87,
+    "frameHeight": 87,
+    "originX": 0.546,
+    "originY": 0.8161,
+    "scale": 1.345,
+    "height": 74,
+    "lift": 46,
+    "anims": {
+      "idle": {
+        "frames": 11,
+        "fps": 14,
+        "loop": true
+      },
+      "attack": {
+        "frames": 11,
+        "fps": 16,
+        "loop": false
+      },
+      "hit": {
+        "frames": 3,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 4,
+        "fps": 8,
+        "loop": false
+      }
+    }
+  },
+  "rat": {
+    "frameWidth": 70,
+    "frameHeight": 70,
+    "originX": 0.5,
+    "originY": 0.6429,
+    "scale": 2.2,
+    "height": 44,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 10,
+        "fps": 10,
+        "loop": true
+      },
+      "attack": {
+        "frames": 12,
+        "fps": 14,
+        "loop": false
+      },
+      "hit": {
+        "frames": 3,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 6,
+        "fps": 8,
+        "loop": false
+      }
+    }
+  },
+  "slime": {
+    "frameWidth": 156,
+    "frameHeight": 156,
+    "originX": 0.5,
+    "originY": 0.5577,
+    "scale": 2.4,
+    "height": 48,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 14,
+        "fps": 12,
+        "loop": true
+      },
+      "attack": {
+        "frames": 19,
+        "fps": 20,
+        "loop": false
+      },
+      "hit": {
+        "frames": 3,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 11,
+        "fps": 14,
+        "loop": false
+      }
+    }
+  },
+  "mimic": {
+    "frameWidth": 146,
+    "frameHeight": 146,
+    "originX": 0.5308,
+    "originY": 0.5685,
+    "scale": 2.2,
+    "height": 66,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 9,
+        "fps": 10,
+        "loop": true
+      },
+      "attack": {
+        "frames": 14,
+        "fps": 18,
+        "loop": false
+      },
+      "hit": {
+        "frames": 3,
+        "fps": 10,
+        "loop": false
+      },
+      "death": {
+        "frames": 6,
+        "fps": 10,
+        "loop": false
+      }
+    }
+  },
+  "worm": {
+    "frameWidth": 90,
+    "frameHeight": 90,
+    "originX": 0.4778,
+    "originY": 0.6444,
+    "scale": 2.667,
+    "height": 120,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 9,
+        "fps": 10,
+        "loop": true
+      },
+      "attack": {
+        "frames": 16,
+        "fps": 16,
+        "loop": false
+      },
+      "hit": {
+        "frames": 3,
+        "fps": 8,
+        "loop": false
+      },
+      "death": {
+        "frames": 8,
+        "fps": 8,
+        "loop": false
+      }
+    }
+  },
+  "sorcerer": {
+    "frameWidth": 150,
+    "frameHeight": 150,
+    "originX": 0.4767,
+    "originY": 0.68,
+    "scale": 2.414,
+    "height": 140,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 8,
+        "fps": 8,
+        "loop": true
+      },
+      "attack": {
+        "frames": 8,
+        "fps": 12,
+        "loop": false
+      },
+      "hit": {
+        "frames": 4,
+        "fps": 8,
+        "loop": false
+      },
+      "death": {
+        "frames": 5,
+        "fps": 7,
+        "loop": false
+      }
+    }
+  },
+  "king": {
+    "frameWidth": 160,
+    "frameHeight": 111,
+    "originX": 0.5062,
+    "originY": 0.9459,
+    "scale": 2.444,
+    "height": 132,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 8,
+        "fps": 8,
+        "loop": true
+      },
+      "attack": {
+        "frames": 4,
+        "fps": 10,
+        "loop": false
+      },
+      "hit": {
+        "frames": 4,
+        "fps": 8,
+        "loop": false
+      },
+      "death": {
+        "frames": 6,
+        "fps": 8,
+        "loop": false
+      }
+    }
+  },
+  "archmage": {
+    "frameWidth": 250,
+    "frameHeight": 250,
+    "originX": 0.546,
+    "originY": 0.668,
+    "scale": 2.212,
+    "height": 230,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 8,
+        "fps": 8,
+        "loop": true
+      },
+      "attack": {
+        "frames": 8,
+        "fps": 12,
+        "loop": false
+      },
+      "hit": {
+        "frames": 3,
+        "fps": 8,
+        "loop": false
+      },
+      "death": {
+        "frames": 7,
+        "fps": 7,
+        "loop": false
+      }
+    }
+  }
+}

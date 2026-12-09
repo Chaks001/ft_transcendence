@@ -1,0 +1,11 @@
+node_modules/
+dist/
+
+# Secrets
+.env
+
+# OS / éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,320 @@
+// Le parcours d'un groupe : marche, questions, votes, coups, ange, victoire ou défaite.
+// Tout avance avec `tick(now)` : pas de minuteur caché, les tests peuvent faire passer le temps à la main.
+
+import {
+  ALL_VOTED_MS,
+  ANGEL_MS,
+  ANGEL_REVEAL_MS,
+  END_MS,
+  MONSTERS,
+  MONSTER_HEARTS,
+  QUESTION_MS,
+  REVEAL_MS,
+  TEAM_HEARTS,
+  TEAM_NAMES,
+  WALK_MS,
+  XP_AGAINST_MAJORITY,
+  XP_CORRECT,
+  XP_PER_MONSTER_HEART,
+  XP_VICTORY,
+  CHOICES_PER_QUESTION,
+  type AngelGift,
+  type HeroId,
+  type MonsterId,
+  type PathStep,
+  type Phase,
+  type RevealView,
+  type TeamId,
+  type TeamView,
+} from '@quiz/shared';
+import type { Question, QuestionDeck } from './questions';
+
+export interface RunPlayer {
+  id: string;
+  name: string;
+  hero: HeroId;
+  connected: boolean;
+  xp: number;
+  correct: number;
+  answered: number;
+  vote: number | null;
+  angelVote: AngelGift | null;
+}
+
+const PHASE_MS: Record<Phase, number> = {
+  walk: WALK_MS,
+  question: QUESTION_MS,
+  reveal: REVEAL_MS,
+  angel: ANGEL_MS,
+  angelReveal: ANGEL_REVEAL_MS,
+  won: END_MS,
+  lost: END_MS,
+};
+
+/**
+ * Réponse retenue par le groupe : celle qui a le plus de voix, à condition d'être seule en tête.
+ * Renvoie null en cas d'égalité ou si personne n'a voté.
+ */
+export function majority<T>(votes: (T | null)[]): T | null {
+  const counts = new Map<T, number>();
+  for (const vote of votes) if (vote !== null) counts.set(vote, (counts.get(vote) ?? 0) + 1);
+  let best: T | null = null;
+  let bestCount = 0;
+  let tie = false;
+  for (const [choice, count] of counts) {
+    if (count > bestCount) [best, bestCount, tie] = [choice, count, false];
+    else if (count === bestCount) tie = true;
+  }
+  return tie ? null : best;
+}
+
+export class Run {
+  readonly players = new Map<string, RunPlayer>();
+  hearts = TEAM_HEARTS;
+  maxHearts = TEAM_HEARTS;
+  step = 0;
+  phase: Phase = 'walk';
+  private phaseStart: number;
+  private phaseEnd: number;
+  private beat = 0;
+  monster: { id: MonsterId; hearts: number; maxHearts: number } | null = null;
+  private question: Question | null = null;
+  private questionNumber = 0;
+  private reveal: RevealView | null = null;
+  private angelVotes: Record<string, AngelGift | null> | null = null;
+  private angelGift: AngelGift | null = null;
+  correctAnswers = 0;
+  /** Vrai une fois la victoire ou la défaite affichée : la partie de ce groupe est finie. */
+  done = false;
+  /** Vrai à chaque changement à envoyer aux joueurs (remis à faux par qui l'envoie). */
+  changed = true;
+
+  constructor(
+    readonly team: TeamId,
+    players: { id: string; name: string; hero: HeroId; connected: boolean }[],
+    readonly path: PathStep[],
+    private readonly deck: QuestionDeck,
+    now: number,
+  ) {
+    for (const p of players) this.players.set(p.id, { ...p, xp: 0, correct: 0, answered: 0, vote: null, angelVote: null });
+    this.phaseStart = this.phaseEnd = now;
+    this.enterStep(now);
+  }
+
+  get finished(): boolean {
+    return this.phase === 'won' || this.phase === 'lost';
+  }
+
+  // ---------- Actions des joueurs ----------
+
+  /** Vote pour une réponse. Renvoie un message d'erreur, ou null. */
+  vote(playerId: string, choice: number, now: number): string | null {
+    const player = this.players.get(playerId);
+    if (!player) return "Vous n'êtes pas dans ce groupe.";
+    if (this.phase !== 'question') return 'Trop tard pour voter.';
+    if (!Number.isInteger(choice) || choice < 0 || choice >= CHOICES_PER_QUESTION) return 'Réponse invalide.';
+    player.vote = choice;
+    this.changed = true;
+    this.endEarlyIfAllVoted(now, (p) => p.vote !== null);
+    return null;
+  }
+
+  angelVote(playerId: string, gift: AngelGift, now: number): string | null {
+    const player = this.players.get(playerId);
+    if (!player) return "Vous n'êtes pas dans ce groupe.";
+    if (this.phase !== 'angel') return "L'ange est déjà reparti.";
+    player.angelVote = gift;
+    this.changed = true;
+    this.endEarlyIfAllVoted(now, (p) => p.angelVote !== null);
+    return null;
+  }
+
+  setConnected(playerId: string, connected: boolean, now: number) {
+    const player = this.players.get(playerId);
+    if (!player) return;
+    player.connected = connected;
+    this.changed = true;
+    // Les joueurs encore là ont peut-être tous voté : inutile d'attendre l'absent.
+    if (this.phase === 'question') this.endEarlyIfAllVoted(now, (p) => p.vote !== null);
+    if (this.phase === 'angel') this.endEarlyIfAllVoted(now, (p) => p.angelVote !== null);
+  }
+
+  /** Un joueur quitte la partie pour de bon. Un groupe vide a perdu. */
+  remove(playerId: string, now: number) {
+    if (!this.players.delete(playerId)) return;
+    this.changed = true;
+    if (this.players.size === 0 && !this.finished) this.setPhase('lost', now);
+  }
+
+  /** Fin forcée (course : l'autre groupe a gagné, ou il a perdu tous ses joueurs). */
+  forceEnd(won: boolean, now: number) {
+    if (this.finished) return;
+    if (won) for (const p of this.players.values()) p.xp += XP_VICTORY;
+    this.setPhase(won ? 'won' : 'lost', now);
+  }
+
+  private endEarlyIfAllVoted(now: number, hasVoted: (p: RunPlayer) => boolean) {
+    const present = [...this.players.values()].filter((p) => p.connected);
+    if (present.length > 0 && present.every(hasVoted)) this.phaseEnd = Math.min(this.phaseEnd, now + ALL_VOTED_MS);
+  }
+
+  // ---------- Temps ----------
+
+  tick(now: number) {
+    // Une boucle : un long retard (serveur en pause) peut faire passer plusieurs étapes d'un coup.
+    while (!this.done && now >= this.phaseEnd) this.endPhase(now);
+  }
+
+  private setPhase(phase: Phase, now: number) {
+    this.phase = phase;
+    this.phaseStart = now;
+    this.phaseEnd = now + PHASE_MS[phase];
+    this.beat++;
+    this.changed = true;
+  }
+
+  private endPhase(now: number) {
+    // L'étape suivante commence à la fin prévue de celle-ci, pour que les durées ne dérivent pas.
+    const at = Math.min(now, this.phaseEnd);
+    switch (this.phase) {
+      case 'walk':
+        if (this.path[this.step].kind === 'angel') {
+          for (const p of this.players.values()) p.angelVote = null;
+          this.angelVotes = null;
+          this.angelGift = null;
+          this.setPhase('angel', at);
+        } else this.askQuestion(at);
+        break;
+      case 'question':
+        this.resolveQuestion(at);
+        break;
+      case 'reveal':
+        if (this.hearts <= 0) this.setPhase('lost', at);
+        else if (this.monster && this.monster.hearts > 0) this.askQuestion(at);
+        else if (MONSTERS[this.monster!.id].rank === 'final') {
+          for (const p of this.players.values()) p.xp += XP_VICTORY;
+          this.setPhase('won', at);
+        } else this.nextStep(at);
+        break;
+      case 'angel':
+        this.resolveAngel(at);
+        break;
+      case 'angelReveal':
+        this.nextStep(at);
+        break;
+      case 'won':
+      case 'lost':
+        this.done = true;
+        this.changed = true;
+        break;
+    }
+  }
+
+  private nextStep(now: number) {
+    this.step++;
+    this.enterStep(now);
+  }
+
+  private enterStep(now: number) {
+    const step = this.path[this.step];
+    this.question = null;
+    this.reveal = null;
+    if (step.kind === 'monster') {
+      const maxHearts = MONSTER_HEARTS[step.rank];
+      this.monster = { id: step.monster, hearts: maxHearts, maxHearts };
+    } else this.monster = null;
+    this.setPhase('walk', now);
+  }
+
+  private askQuestion(now: number) {
+    this.question = this.deck.get(this.questionNumber++);
+    this.reveal = null;
+    for (const p of this.players.values()) p.vote = null;
+    this.setPhase('question', now);
+  }
+
+  private resolveQuestion(now: number) {
+    const question = this.question!;
+    const monster = this.monster!;
+    const players = [...this.players.values()];
+    const teamAnswer = majority(players.map((p) => p.vote));
+    const outcome = teamAnswer === question.correct ? 'hit' : 'hurt';
+
+    for (const p of players) {
+      if (p.vote === null) continue;
+      p.answered++;
+      if (p.vote !== question.correct) continue;
+      p.correct++;
+      p.xp += XP_CORRECT + (outcome === 'hurt' ? XP_AGAINST_MAJORITY : 0);
+    }
+
+    let killed = false;
+    if (outcome === 'hit') {
+      this.correctAnswers++;
+      monster.hearts--;
+      killed = monster.hearts === 0;
+      if (killed) for (const p of players) p.xp += XP_PER_MONSTER_HEART * monster.maxHearts;
+    } else {
+      this.hearts--;
+    }
+    this.reveal = {
+      correct: question.correct,
+      teamAnswer,
+      outcome,
+      killed,
+      votes: Object.fromEntries(players.map((p) => [p.id, p.vote])),
+    };
+    this.setPhase('reveal', now);
+  }
+
+  private resolveAngel(now: number) {
+    const players = [...this.players.values()];
+    // Égalité ou aucun vote : l'ange choisit le soin s'il manque des cœurs, sinon le cœur bonus.
+    const gift = majority(players.map((p) => p.angelVote)) ?? (this.hearts < this.maxHearts ? 'heal' : 'heart');
+    if (gift === 'heart') {
+      this.maxHearts++;
+      this.hearts++;
+    } else this.hearts = this.maxHearts;
+    this.angelGift = gift;
+    this.angelVotes = Object.fromEntries(players.map((p) => [p.id, p.angelVote]));
+    this.setPhase('angelReveal', now);
+  }
+
+  // ---------- Ce que voient les joueurs ----------
+
+  /** `own` : le joueur fait partie de ce groupe (il voit la question et les votes). */
+  view(now: number, own: boolean): TeamView {
+    const { question, reveal, monster } = this;
+    const showVotes = (phase: Phase) => this.phase === phase;
+    return {
+      team: this.team,
+      name: TEAM_NAMES[this.team],
+      players: [...this.players.values()].map((p) => ({
+        id: p.id,
+        name: p.name,
+        hero: p.hero,
+        connected: p.connected,
+        voted: (showVotes('question') && p.vote !== null) || (showVotes('angel') && p.angelVote !== null),
+        xp: p.xp,
+      })),
+      hearts: this.hearts,
+      maxHearts: this.maxHearts,
+      path: this.path,
+      step: this.step,
+      phase: this.phase,
+      phaseRemainingMs: Math.max(0, this.phaseEnd - now),
+      phaseDurationMs: this.phaseEnd - this.phaseStart,
+      beat: this.beat,
+      monster: monster && { id: monster.id, name: MONSTERS[monster.id].name, rank: MONSTERS[monster.id].rank, hearts: monster.hearts, maxHearts: monster.maxHearts },
+      question:
+        own && question && (this.phase === 'question' || this.phase === 'reveal')
+          ? { number: this.questionNumber, category: question.category, difficulty: question.difficulty, text: question.text, choices: question.choices }
+          : null,
+      reveal: reveal && this.phase === 'reveal' ? (own ? reveal : { ...reveal, correct: -1, teamAnswer: null, votes: {} }) : null,
+      angelVotes: own && this.phase === 'angelReveal' ? this.angelVotes : null,
+      angelGift: this.phase === 'angelReveal' ? this.angelGift : null,
+      correctAnswers: this.correctAnswers,
+      questionsAsked: this.questionNumber,
+    };
+  }
+}

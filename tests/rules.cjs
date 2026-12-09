@@ -1,0 +1,196 @@
+// Tests des règles du quiz, sans navigateur ni réseau : on fait avancer le temps à la main.
+// Lancement : npm test (compile shared et server, puis lance ce fichier).
+
+const assert = require('node:assert/strict');
+const { Game, makePath } = require('../server/dist/game/game');
+const { majority } = require('../server/dist/game/run');
+const { QuestionDeck, QUESTION_BANK } = require('../server/dist/game/questions');
+const { seededRandom } = require('../server/dist/game/random');
+const shared = require('../shared/dist');
+
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+
+const player = (id, team = 0, hero = 'knight') => ({ id, name: id, hero, team, isHost: id === 'a', connected: true });
+const settings = (mode = 'coop') => ({ mode, categories: shared.CATEGORIES.map((c) => c.id), difficulty: 'normal' });
+
+/** Fait avancer la partie jusqu'à ce que `until` soit vrai (ou échoue au bout de trop d'étapes). */
+function advance(game, clock, until) {
+  for (let i = 0; i < 10_000; i++) {
+    if (until()) return;
+    clock.now += 100;
+    game.tick(clock.now);
+  }
+  throw new Error('La partie ne progresse plus');
+}
+
+/** Bonne réponse de la question en cours d'un groupe (lue côté serveur). */
+const correctOf = (run) => run.deck.get(run.questionNumber - 1).correct;
+
+test('majorité : seule en tête, sinon personne', () => {
+  assert.equal(majority([1, 1, 2]), 1);
+  assert.equal(majority([1, 2]), null);
+  assert.equal(majority([null, null]), null);
+  assert.equal(majority([3, null]), 3);
+  assert.equal(majority([0, 0, 1, 1, 2]), null);
+});
+
+test('le parcours : 3 petits monstres, un boss, le boss final et un ange', () => {
+  for (let seed = 1; seed < 50; seed++) {
+    const path = makePath(seededRandom(seed));
+    assert.equal(path.length, 6);
+    const ranks = path.filter((s) => s.kind === 'monster').map((s) => s.rank);
+    assert.deepEqual(ranks, ['minion', 'minion', 'minion', 'boss', 'final']);
+    const angel = path.findIndex((s) => s.kind === 'angel');
+    assert.ok(angel >= 2 && angel <= 4, `ange à la place ${angel}`);
+    const monsters = path.filter((s) => s.kind === 'monster').map((s) => s.monster);
+    assert.equal(new Set(monsters).size, 5, 'pas deux fois le même monstre');
+  }
+});
+
+test('la banque de questions est valide', () => {
+  assert.ok(QUESTION_BANK.length >= 60);
+  const deck = new QuestionDeck(['histoire'], 'hard', seededRandom(3));
+  const first = deck.get(0);
+  assert.equal(first.category, 'histoire');
+  assert.equal(first.difficulty, 'hard');
+  assert.equal(first.choices.length, 4);
+  // La même question est toujours rendue à l'identique (les deux groupes d'une course voient la même chose).
+  assert.deepEqual(deck.get(0), first);
+  // Au-delà de la pioche, on repart pour un tour.
+  for (let i = 0; i < 100; i++) assert.equal(deck.get(i).category, 'histoire');
+});
+
+test('aventure : toujours juste → victoire', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings(), [player('a'), player('b')], 0, seededRandom(7));
+  const [run] = game.runs;
+  let questions = 0;
+  while (!game.result) {
+    advance(game, clock, () => run.phase === 'question' || run.phase === 'angel' || game.result);
+    if (game.result) break;
+    if (run.phase === 'angel') {
+      game.angelVote('a', 'heart', clock.now);
+      game.angelVote('b', 'heart', clock.now);
+    } else {
+      questions++;
+      const answer = correctOf(run);
+      game.vote('a', answer, clock.now);
+      game.vote('b', answer, clock.now);
+    }
+    advance(game, clock, () => run.phase === 'reveal' || run.phase === 'angelReveal');
+  }
+  assert.equal(game.result.winner, 0);
+  assert.equal(questions, 1 + 1 + 1 + 3 + 5, 'une bonne réponse par cœur de monstre');
+  assert.equal(run.hearts, 6, "5 cœurs + le cœur bonus de l'ange");
+  const a = game.result.players.find((p) => p.id === 'a');
+  assert.equal(a.correct, 11);
+  // 11 bonnes réponses, 11 cœurs de monstres, la victoire.
+  assert.equal(a.xp, 11 * shared.XP_CORRECT + 11 * shared.XP_PER_MONSTER_HEART + shared.XP_VICTORY);
+});
+
+test('aventure : égalité ou mauvaise réponse → le monstre frappe, défaite à 0 cœur', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings(), [player('a'), player('b')], 0, seededRandom(8));
+  const [run] = game.runs;
+  advance(game, clock, () => run.phase === 'question');
+  const answer = correctOf(run);
+  // Égalité : un juste, un faux.
+  game.vote('a', answer, clock.now);
+  game.vote('b', (answer + 1) % 4, clock.now);
+  advance(game, clock, () => run.phase === 'reveal');
+  assert.equal(run.hearts, 4);
+  const view = game.viewFor('a', clock.now).teams[0];
+  assert.equal(view.reveal.outcome, 'hurt');
+  assert.equal(view.reveal.teamAnswer, null);
+  // Le joueur qui avait raison contre le groupe gagne un bonus.
+  assert.equal(run.players.get('a').xp, shared.XP_CORRECT + shared.XP_AGAINST_MAJORITY);
+  // Personne ne répond : le monstre frappe à chaque fois, jusqu'à la défaite.
+  advance(game, clock, () => game.result);
+  assert.equal(game.result.winner, null);
+  assert.equal(run.phase, 'lost');
+});
+
+test('la question se termine plus tôt quand tous les joueurs présents ont voté', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings(), [player('a'), player('b')], 0, seededRandom(9));
+  const [run] = game.runs;
+  advance(game, clock, () => run.phase === 'question');
+  const start = clock.now;
+  game.setConnected('b', false, clock.now);
+  game.vote('a', 0, clock.now);
+  advance(game, clock, () => run.phase === 'reveal');
+  assert.ok(clock.now - start <= shared.ALL_VOTED_MS + 100, 'le joueur coupé ne bloque pas la question');
+});
+
+test("l'ange : soin complet choisi par la majorité", () => {
+  const clock = { now: 0 };
+  const game = new Game(settings(), [player('a'), player('b'), player('c')], 0, seededRandom(10));
+  const [run] = game.runs;
+  // On arrive jusqu'à l'ange en répondant faux à la première question, puis juste.
+  let first = true;
+  while (run.phase !== 'angel') {
+    advance(game, clock, () => run.phase === 'question' || run.phase === 'angel');
+    if (run.phase === 'angel') break;
+    const answer = first ? (correctOf(run) + 1) % 4 : correctOf(run);
+    first = false;
+    for (const id of ['a', 'b', 'c']) game.vote(id, answer, clock.now);
+    advance(game, clock, () => run.phase === 'reveal');
+  }
+  assert.equal(run.hearts, 4);
+  game.angelVote('a', 'heal', clock.now);
+  game.angelVote('b', 'heal', clock.now);
+  game.angelVote('c', 'heart', clock.now);
+  advance(game, clock, () => run.phase === 'angelReveal');
+  assert.equal(run.hearts, 5);
+  assert.equal(run.maxHearts, 5);
+  assert.equal(game.viewFor('a', clock.now).teams[0].angelGift, 'heal');
+});
+
+test("course : les deux groupes ont les mêmes questions ; le premier à finir gagne", () => {
+  const clock = { now: 0 };
+  const game = new Game(settings('race'), [player('a', 0), player('b', 1)], 0, seededRandom(11));
+  const [lions, dragons] = game.runs;
+  advance(game, clock, () => lions.phase === 'question' && dragons.phase === 'question');
+  const viewA = game.viewFor('a', clock.now);
+  const viewB = game.viewFor('b', clock.now);
+  assert.deepEqual(viewA.teams[0].question, viewB.teams[0].question);
+  // Chacun voit d'abord son groupe, et pas la question de l'autre.
+  assert.equal(viewB.teams[0].team, 1);
+  assert.equal(viewA.teams[1].question, null);
+
+  // Les Lions répondent juste à tout, les Dragons ne répondent jamais.
+  while (!game.result) {
+    advance(game, clock, () => lions.phase === 'question' || lions.phase === 'angel' || game.result);
+    if (game.result) break;
+    if (lions.phase === 'angel') game.angelVote('a', 'heal', clock.now);
+    else game.vote('a', correctOf(lions), clock.now);
+    advance(game, clock, () => lions.phase !== 'question' && lions.phase !== 'angel');
+  }
+  // Les Dragons tombent avant que les Lions ne finissent : les Lions gagnent la course.
+  assert.equal(game.result.winner, 0);
+  assert.equal(dragons.phase, 'lost');
+});
+
+test('course : un groupe vidé de ses joueurs perd', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings('race'), [player('a', 0), player('b', 1)], 0, seededRandom(12));
+  game.abandon('b', 0);
+  assert.equal(game.runs[1].phase, 'lost');
+  assert.equal(game.runs[0].phase, 'won');
+  advance(game, clock, () => game.result);
+  assert.equal(game.result.winner, 0);
+});
+
+let failed = 0;
+for (const { name, fn } of tests) {
+  try {
+    fn();
+    console.log(`  ok  ${name}`);
+  } catch (error) {
+    failed++;
+    console.log(`ÉCHEC ${name}\n${error.stack}`);
+  }
+}
+console.log(failed ? `\n${failed} test(s) en échec` : `\n${tests.length} tests réussis`);
+process.exit(failed ? 1 : 0);

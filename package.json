@@ -1,0 +1,16 @@
+{
+  "name": "quiz-transcendence",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w shared",
+    "dev:server": "npm run build:shared && npm run start:dev -w server",
+    "dev:client": "npm run dev -w client",
+    "build": "npm run build:shared && npm run build -w server && npm run build -w client",
+    "test": "npm run build:shared && npm run build -w server && node tests/rules.cjs"
+  }
+}

@@ -1,0 +1,280 @@
+// Les salons : création, codes à 4 lettres, héros, réglages, lancement et boucle de jeu, départs et reconnexions.
+
+import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import {
+  CATEGORIES,
+  CODE_LENGTH,
+  DIFFICULTIES,
+  HEROES,
+  MAX_TEAM_SIZE,
+  NAME_PATTERN,
+  NAME_RULE,
+  RECONNECT_GRACE_MS,
+  type AngelGift,
+  type HeroId,
+  type LobbySettings,
+  type TeamId,
+} from '@quiz/shared';
+import { Game } from '../game/game';
+import { lobbyState, socketsOf, teamSize, type GameSocket, type Lobby, type Session } from './lobby';
+
+/** Lettres des codes, sans celles qu'on confond avec un chiffre ou entre elles (I, L, O). */
+const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+/** Hors partie, un joueur qui ne revient pas après ce délai est retiré (rechargement de page toléré). */
+const LOBBY_GRACE_MS = 5000;
+/** La partie avance 10 fois par seconde (les étapes durent plusieurs secondes : c'est bien assez). */
+const TICK_MS = 100;
+
+/** Demande refusée : le message est affiché au joueur. */
+export class GameError extends Error {}
+
+@Injectable()
+export class LobbiesService {
+  private readonly logger = new Logger(LobbiesService.name);
+  private readonly sessions = new Map<string, Session>();
+  private readonly lobbies = new Map<string, Lobby>();
+  private gamesStarted = 0;
+
+  // ---------- Connexions ----------
+
+  /** Associe une connexion à sa session, nouvelle ou retrouvée grâce au jeton. */
+  connect(socket: GameSocket, token: string): Session {
+    let session = this.sessions.get(token);
+    if (!session) {
+      session = { token, playerId: randomUUID(), socket: null, lobby: null };
+      this.sessions.set(token, session);
+    }
+    // L'ancienne connexion (onglet dupliqué, ou coupure pas encore détectée) est fermée. La session change de
+    // connexion AVANT : sinon, la fermeture serait prise pour un départ du joueur.
+    const previous = session.socket;
+    session.socket = socket;
+    previous?.disconnect(true);
+    clearTimeout(session.leaveTimer);
+    socket.emit('server:welcome', { playerId: session.playerId });
+
+    const { lobby, playerId } = session;
+    if (!lobby) {
+      socket.emit('lobby:state', null);
+      return session;
+    }
+    lobby.players.get(session)!.connected = true;
+    lobby.game?.setConnected(playerId, true, Date.now());
+    this.broadcastState(lobby);
+    if (lobby.game) this.sendGame(lobby);
+    if (lobby.lastResult?.players.some((p) => p.id === playerId)) socket.emit('game:over', lobby.lastResult);
+    return session;
+  }
+
+  /** Le joueur garde sa place un moment, le temps de revenir. */
+  disconnect(socket: GameSocket, session: Session) {
+    if (session.socket !== socket) return;
+    session.socket = null;
+    const { lobby, playerId } = session;
+    if (!lobby) {
+      this.sessions.delete(session.token);
+      return;
+    }
+    lobby.players.get(session)!.connected = false;
+    lobby.game?.setConnected(playerId, false, Date.now());
+    this.broadcastState(lobby);
+    this.leaveLater(session, lobby.game ? RECONNECT_GRACE_MS : LOBBY_GRACE_MS);
+  }
+
+  private leaveLater(session: Session, delayMs: number) {
+    clearTimeout(session.leaveTimer);
+    session.leaveTimer = setTimeout(() => this.leave(session), delayMs);
+  }
+
+  // ---------- Salon ----------
+
+  create(session: Session, name: string, solo: boolean) {
+    const lobby: Lobby = {
+      code: this.newCode(),
+      solo,
+      players: new Map(),
+      settings: { mode: 'coop', categories: CATEGORIES.map((c) => c.id), difficulty: 'normal' },
+      gameNumber: 0,
+      game: null,
+      lastResult: null,
+    };
+    this.addPlayer(lobby, session, name);
+    this.lobbies.set(lobby.code, lobby);
+    this.logger.log(`Salon ${lobby.code} créé${solo ? ' (solo)' : ''}`);
+  }
+
+  join(session: Session, name: string, code: string) {
+    const lobby = this.lobbies.get(code.trim().toUpperCase());
+    if (!lobby || lobby.solo) throw new GameError('Aucun salon avec ce code.');
+    if (lobby.game) throw new GameError('La partie a déjà commencé.');
+    this.addPlayer(lobby, session, name);
+  }
+
+  private addPlayer(lobby: Lobby, session: Session, rawName: string) {
+    if (session.lobby) throw new GameError('Vous êtes déjà dans un salon.');
+    const name = rawName.trim();
+    if (!NAME_PATTERN.test(name)) throw new GameError(NAME_RULE);
+    // En course, le nouveau venu rejoint le groupe le moins nombreux.
+    const team: TeamId = lobby.settings.mode === 'race' && teamSize(lobby, 1) < teamSize(lobby, 0) ? 1 : 0;
+    if (teamSize(lobby, team) >= MAX_TEAM_SIZE) throw new GameError('Le salon est complet.');
+    const isHost = lobby.players.size === 0;
+    // Héros proposé : le premier que personne n'a encore pris dans le groupe.
+    const taken = [...lobby.players.values()].filter((p) => p.team === team).map((p) => p.hero);
+    const hero = HEROES.find((h) => !taken.includes(h)) ?? HEROES[lobby.players.size % HEROES.length];
+    lobby.players.set(session, { id: session.playerId, name, hero, team, isHost, connected: true });
+    session.lobby = lobby;
+    this.broadcastState(lobby);
+  }
+
+  /** Plusieurs joueurs peuvent prendre le même héros (5 joueurs pour 4 héros). */
+  setHero(session: Session, hero: HeroId) {
+    const { lobby, player } = this.waitingPlayer(session);
+    if (!HEROES.includes(hero)) throw new GameError('Héros inconnu.');
+    player.hero = hero;
+    this.broadcastState(lobby);
+  }
+
+  setTeam(session: Session, team: TeamId) {
+    const { lobby, player } = this.waitingPlayer(session);
+    if (lobby.settings.mode !== 'race') throw new GameError("Les groupes ne servent qu'en mode course.");
+    if (player.team === team) return;
+    if (teamSize(lobby, team) >= MAX_TEAM_SIZE) throw new GameError(`${MAX_TEAM_SIZE} joueurs maximum par groupe.`);
+    player.team = team;
+    this.broadcastState(lobby);
+  }
+
+  setSettings(session: Session, settings: LobbySettings) {
+    const { lobby, player } = this.waitingPlayer(session);
+    if (!player.isHost) throw new GameError("Seul l'hôte peut changer les réglages.");
+    const { mode, categories, difficulty } = settings;
+    if (mode !== 'coop' && mode !== 'race') throw new GameError('Mode inconnu.');
+    if (lobby.solo && mode !== 'coop') throw new GameError("La course se joue à plusieurs : créez un salon.");
+    if (!DIFFICULTIES.some((d) => d.id === difficulty)) throw new GameError('Difficulté inconnue.');
+    const validCategories = CATEGORIES.map((c) => c.id).filter((id) => categories.includes(id));
+    if (validCategories.length === 0) throw new GameError('Choisissez au moins une catégorie.');
+
+    const players = [...lobby.players.values()];
+    if (mode === 'coop' && players.length > MAX_TEAM_SIZE) throw new GameError(`L'aventure se joue à ${MAX_TEAM_SIZE} au plus.`);
+    if (mode !== lobby.settings.mode) {
+      // Passage en course : on répartit les joueurs en deux groupes. Retour en aventure : tout le monde ensemble.
+      players.forEach((p, index) => (p.team = mode === 'race' ? ((index % 2) as TeamId) : 0));
+    }
+    lobby.settings = { mode, categories: validCategories, difficulty };
+    this.broadcastState(lobby);
+  }
+
+  /** Quitte le salon, volontairement ou faute d'être revenu à temps. */
+  leave(session: Session) {
+    const { lobby, playerId, socket } = session;
+    if (!lobby) return;
+    clearTimeout(session.leaveTimer);
+    session.lobby = null;
+    if (socket) socket.emit('lobby:state', null);
+    else this.sessions.delete(session.token);
+
+    lobby.game?.abandon(playerId, Date.now());
+    const { isHost } = lobby.players.get(session)!;
+    lobby.players.delete(session);
+    const others = [...lobby.players.values()];
+    if (others.length === 0) {
+      clearInterval(lobby.loop);
+      this.lobbies.delete(lobby.code);
+      this.logger.log(`Salon ${lobby.code} fermé`);
+      return;
+    }
+    // Nouvel hôte : de préférence un joueur qui n'est pas en pleine coupure.
+    if (isHost) (others.find((p) => p.connected) ?? others[0]).isHost = true;
+    this.broadcastState(lobby);
+  }
+
+  // ---------- Partie ----------
+
+  /** Lance la partie, ou la suivante. */
+  start(session: Session) {
+    const { lobby, player } = this.waitingPlayer(session);
+    if (!player.isHost) throw new GameError("Seul l'hôte peut lancer la partie.");
+    if (lobby.settings.mode === 'race' && (teamSize(lobby, 0) === 0 || teamSize(lobby, 1) === 0))
+      throw new GameError('Il faut au moins un joueur dans chaque groupe pour faire la course.');
+
+    const game = new Game(lobby.settings, [...lobby.players.values()], Date.now());
+    lobby.game = game;
+    lobby.gameNumber = ++this.gamesStarted;
+    lobby.lastResult = null;
+    // Un joueur en pleine coupure a maintenant droit au délai de reconnexion d'une partie, plus long.
+    for (const [member, { connected }] of lobby.players) if (!connected) this.leaveLater(member, RECONNECT_GRACE_MS);
+    lobby.loop = setInterval(() => {
+      try {
+        this.tick(lobby, game);
+      } catch (error) {
+        // Une erreur dans une partie ne doit pas arrêter les autres : ses joueurs reviennent au menu.
+        this.logger.error(`Partie ${lobby.code} interrompue`, error instanceof Error ? error.stack : error);
+        for (const member of [...lobby.players.keys()]) this.leave(member);
+      }
+    }, TICK_MS);
+    this.broadcastState(lobby);
+    game.tick(Date.now());
+    this.sendGame(lobby);
+    this.logger.log(`Partie lancée dans ${lobby.code} (${lobby.players.size} joueur(s), ${lobby.settings.mode})`);
+  }
+
+  vote(session: Session, choice: number) {
+    const game = session.lobby?.game;
+    if (!game) throw new GameError('La partie est terminée.');
+    const error = game.vote(session.playerId, choice, Date.now());
+    if (error) throw new GameError(error);
+    this.sendGame(session.lobby!);
+  }
+
+  angelVote(session: Session, gift: AngelGift) {
+    const game = session.lobby?.game;
+    if (!game) throw new GameError('La partie est terminée.');
+    const error = game.angelVote(session.playerId, gift, Date.now());
+    if (error) throw new GameError(error);
+    this.sendGame(session.lobby!);
+  }
+
+  private tick(lobby: Lobby, game: Game) {
+    if (game.tick(Date.now())) this.sendGame(lobby);
+    if (!game.result) return;
+    clearInterval(lobby.loop);
+    lobby.game = null;
+    lobby.lastResult = game.result;
+    for (const socket of socketsOf(lobby)) socket.emit('game:over', game.result);
+    this.broadcastState(lobby);
+    this.logger.log(`Partie terminée dans ${lobby.code}`);
+  }
+
+  /** Envoie à chaque joueur la partie telle qu'il la voit. */
+  private sendGame(lobby: Lobby) {
+    const { game } = lobby;
+    if (!game) return;
+    const now = Date.now();
+    for (const socket of socketsOf(lobby)) {
+      const view = game.viewFor(socket.data.session.playerId, now);
+      if (view) socket.emit('game:state', view);
+    }
+  }
+
+  // ---------- Outils ----------
+
+  private broadcastState(lobby: Lobby) {
+    const state = lobbyState(lobby);
+    for (const socket of socketsOf(lobby)) socket.emit('lobby:state', state);
+  }
+
+  /** Le salon de ce joueur, si la partie n'a pas commencé. */
+  private waitingPlayer(session: Session) {
+    const { lobby } = session;
+    if (!lobby) throw new GameError("Vous n'êtes dans aucun salon.");
+    if (lobby.game) throw new GameError('La partie est en cours.');
+    return { lobby, player: lobby.players.get(session)! };
+  }
+
+  private newCode(): string {
+    let code: string;
+    do {
+      code = Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)]).join('');
+    } while (this.lobbies.has(code));
+    return code;
+  }
+}

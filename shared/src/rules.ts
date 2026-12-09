@@ -1,0 +1,110 @@
+// Règles et réglages du jeu, communs au serveur et au client.
+
+// ---------- Durées (ms) ----------
+
+/** Marche du groupe jusqu'à la rencontre suivante. */
+export const WALK_MS = 3_000;
+/** Temps pour répondre à une question. */
+export const QUESTION_MS = 20_000;
+/** Votes dévoilés, bonne réponse, coup porté. */
+export const REVEAL_MS = 4_500;
+/** Temps pour choisir le cadeau de l'ange, puis pour le recevoir. */
+export const ANGEL_MS = 15_000;
+export const ANGEL_REVEAL_MS = 3_000;
+/** Victoire ou défaite affichée dans le couloir avant l'écran de fin. */
+export const END_MS = 4_000;
+/** Quand tout le monde a voté, la question se termine après ce court délai. */
+export const ALL_VOTED_MS = 700;
+/** Un joueur coupé en pleine partie garde sa place pendant ce temps. */
+export const RECONNECT_GRACE_MS = 60_000;
+
+// ---------- Groupe ----------
+
+export const MAX_TEAM_SIZE = 5;
+/** Cœurs du groupe au départ. */
+export const TEAM_HEARTS = 5;
+
+export const HEROES = ['knight', 'wizard', 'huntress', 'fighter'] as const;
+export type HeroId = (typeof HEROES)[number];
+export const HERO_NAMES: Record<HeroId, string> = {
+  knight: 'Chevalier',
+  wizard: 'Mage',
+  huntress: 'Chasseresse',
+  fighter: 'Bretteur',
+};
+
+export type TeamId = 0 | 1;
+export const TEAM_NAMES: Record<TeamId, string> = { 0: 'Les Lions', 1: 'Les Dragons' };
+
+export type Mode = 'coop' | 'race';
+export const MODE_NAMES: Record<Mode, string> = { coop: 'Aventure', race: 'Course' };
+
+// ---------- Questions ----------
+
+export const CATEGORIES = [
+  { id: 'histoire', name: 'Histoire' },
+  { id: 'geographie', name: 'Géographie' },
+  { id: 'sciences', name: 'Sciences et nature' },
+  { id: 'arts', name: 'Arts et culture' },
+] as const;
+export type CategoryId = (typeof CATEGORIES)[number]['id'];
+
+export const DIFFICULTIES = [
+  { id: 'easy', name: 'Facile' },
+  { id: 'normal', name: 'Normal' },
+  { id: 'hard', name: 'Difficile' },
+] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number]['id'];
+
+export const CHOICES_PER_QUESTION = 4;
+
+// ---------- Monstres ----------
+
+export type MonsterRank = 'minion' | 'boss' | 'final';
+export interface MonsterInfo {
+  name: string;
+  rank: MonsterRank;
+}
+
+export const MONSTERS = {
+  skeleton: { name: 'Squelette', rank: 'minion' },
+  goblin: { name: 'Gobelin', rank: 'minion' },
+  mushroom: { name: 'Champignon', rank: 'minion' },
+  eye: { name: 'Œil volant', rank: 'minion' },
+  bat: { name: 'Chauve-souris', rank: 'minion' },
+  rat: { name: 'Rat géant', rank: 'minion' },
+  slime: { name: 'Gelée', rank: 'minion' },
+  mimic: { name: 'Coffre piégé', rank: 'minion' },
+  worm: { name: 'Ver de feu', rank: 'boss' },
+  sorcerer: { name: 'Sorcier noir', rank: 'boss' },
+  king: { name: 'Roi déchu', rank: 'boss' },
+  archmage: { name: "L'Archimage", rank: 'final' },
+} as const satisfies Record<string, MonsterInfo>;
+export type MonsterId = keyof typeof MONSTERS;
+
+/** Bonnes réponses nécessaires pour vaincre un monstre, selon son rang. */
+export const MONSTER_HEARTS: Record<MonsterRank, number> = { minion: 1, boss: 3, final: 5 };
+
+/** Parcours : 3 petits monstres, un boss, le boss final. L'ange s'intercale au hasard. */
+export const PATH_RANKS: MonsterRank[] = ['minion', 'minion', 'minion', 'boss', 'final'];
+/** Places possibles de l'ange (avant la rencontre de ce numéro, en comptant à partir de 0). */
+export const ANGEL_SLOTS = [2, 3, 4];
+
+// ---------- Ange ----------
+
+export type AngelGift = 'heart' | 'heal';
+export const ANGEL_GIFTS: Record<AngelGift, { name: string; description: string }> = {
+  heart: { name: 'Cœur bonus', description: '+1 cœur maximum, et un cœur rendu' },
+  heal: { name: 'Soin complet', description: 'Tous les cœurs perdus sont rendus' },
+};
+
+// ---------- Expérience ----------
+
+/** Bonne réponse personnelle. */
+export const XP_CORRECT = 10;
+/** Bonus pour qui avait raison contre la majorité. */
+export const XP_AGAINST_MAJORITY = 15;
+/** Monstre vaincu (pour tout le groupe), multiplié par ses cœurs. */
+export const XP_PER_MONSTER_HEART = 10;
+export const XP_VICTORY = 50;
+export const XP_PER_LEVEL = 100;
