@@ -49,6 +49,8 @@ export class LobbiesService {
     // connexion AVANT : sinon, la fermeture serait prise pour un départ du joueur.
     const previous = session.socket;
     session.socket = socket;
+    // Rempli dès maintenant : l'envoi de la partie, plus bas, en a besoin.
+    socket.data.session = session;
     previous?.disconnect(true);
     clearTimeout(session.leaveTimer);
     socket.emit('server:welcome', { playerId: session.playerId });

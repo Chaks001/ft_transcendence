@@ -1,0 +1,330 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ANGEL_GIFTS,
+  CATEGORIES,
+  DIFFICULTIES,
+  XP_PER_LEVEL,
+  type AngelGift,
+  type GameView,
+  type TeamPlayerView,
+  type TeamView,
+} from '@quiz/shared';
+import GameCanvas from '../game/GameCanvas';
+import { request, socket } from '../net/socket';
+import { useStore } from '../net/store';
+import { playSample, playTick } from '../sound';
+import ErrorMessage from '../ui/ErrorMessage';
+import Hearts from '../ui/Hearts';
+import Sprite from '../ui/Sprite';
+
+const LETTERS = ['A', 'B', 'C', 'D'];
+
+/** Temps restant de l'étape en cours, recalculé plusieurs fois par seconde. */
+function useRemainingMs(team: TeamView | undefined): number {
+  const receivedAt = useStore((s) => s.gameReceivedAt);
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(performance.now()), 100);
+    return () => clearInterval(timer);
+  }, []);
+  if (!team) return 0;
+  return Math.max(0, team.phaseRemainingMs - (now - receivedAt));
+}
+
+/** La partie : couloir du groupe, barre d'état, question ou ange. En course, le couloir adverse à côté. */
+export default function GameScreen() {
+  const game = useStore((s) => s.game);
+  if (!game) return <p className="text-gold-300">Ouverture des portes du donjon…</p>;
+  const [mine, rival] = game.teams;
+  return (
+    <section className="flex w-full max-w-6xl flex-col gap-4">
+      <StatusBar team={mine} game={game} />
+      <div className="panel relative mx-auto w-full max-w-[calc(56vh*2)] overflow-hidden">
+        <GameCanvas team={mine.team} primary />
+        <PhaseBanner team={mine} />
+      </div>
+      <div className={`grid gap-6 ${rival ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
+        <ActionPanel team={mine} game={game} />
+        {rival && <RivalPanel team={rival} />}
+      </div>
+    </section>
+  );
+}
+
+// ---------- Barre d'état ----------
+
+function StatusBar({ team, game }: { team: TeamView; game: GameView }) {
+  const me = team.players.find((p) => p.id === game.you.id);
+  const xp = me?.xp ?? 0;
+  return (
+    <div className="panel flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
+      <div className="flex items-center gap-3">
+        <span className="font-semibold text-gold-400">{game.mode === 'race' ? team.name : 'Le groupe'}</span>
+        <Hearts value={team.hearts} max={team.maxHearts} />
+      </div>
+      <PathProgress team={team} />
+      <div className="flex min-w-44 items-center gap-2" title="Expérience gagnée pendant cette partie">
+        <span className="text-sm font-semibold text-gold-300">Niv. {1 + Math.floor(xp / XP_PER_LEVEL)}</span>
+        <div className="h-3 flex-1 border-2 border-ink bg-stone-950">
+          <div className="h-full bg-gold-400 transition-[width] duration-700" style={{ width: `${((xp % XP_PER_LEVEL) / XP_PER_LEVEL) * 100}%` }} />
+        </div>
+        <span className="text-sm text-parchment/70">{xp} XP</span>
+      </div>
+    </div>
+  );
+}
+
+/** Le parcours : une case par rencontre, celle en cours en surbrillance. */
+function PathProgress({ team }: { team: TeamView }) {
+  return (
+    <ol className="flex items-center gap-1" aria-label={`Étape ${team.step + 1} sur ${team.path.length}`}>
+      {team.path.map((step, i) => {
+        const done = i < team.step || (i === team.step && team.phase === 'won');
+        const current = i === team.step && !done;
+        const label = step.kind === 'angel' ? 'Ange' : step.rank === 'final' ? 'Boss final' : step.rank === 'boss' ? 'Boss' : 'Monstre';
+        return (
+          <li key={i} className="flex items-center gap-1">
+            {i > 0 && <span className={`h-1 w-4 ${i <= team.step ? 'bg-gold-500' : 'bg-stone-600'}`} />}
+            <span
+              title={label}
+              className={`flex h-9 min-w-9 items-center justify-center border-2 border-ink px-1 text-sm font-semibold ${
+                current ? 'bg-gold-400 text-ink ring-2 ring-gold-300' : done ? 'bg-stone-600 text-parchment/60 line-through' : 'bg-stone-900 text-parchment/80'
+              }`}
+            >
+              {step.kind === 'angel' ? '✚' : step.rank === 'final' ? '♛' : step.rank === 'boss' ? '☠' : i + 1}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Grand message au milieu du couloir : résultat d'un vote, victoire, défaite. */
+function PhaseBanner({ team }: { team: TeamView }) {
+  let text: string | null = null;
+  let tone = 'text-gold-400';
+  if (team.phase === 'reveal' && team.reveal) {
+    const { outcome, teamAnswer, killed } = team.reveal;
+    if (outcome === 'hit') text = killed ? `${team.monster?.name ?? 'Le monstre'} est vaincu !` : 'Bonne réponse !';
+    else {
+      tone = 'text-blood-400';
+      text = teamAnswer === null ? (Object.values(team.reveal.votes).every((v) => v === null) ? 'Personne n’a répondu…' : 'Pas de majorité !') : 'Mauvaise réponse !';
+    }
+  } else if (team.phase === 'won') text = 'Victoire !';
+  else if (team.phase === 'lost') {
+    text = 'Le groupe est tombé…';
+    tone = 'text-blood-400';
+  } else if (team.phase === 'angelReveal' && team.angelGift) text = ANGEL_GIFTS[team.angelGift].name + ' !';
+  if (!text) return null;
+  return (
+    <div key={team.beat} className="pointer-events-none absolute inset-x-0 top-[12%] flex justify-center [animation:pop-in_0.35s_ease-out]">
+      <p className={`title-gothic text-center text-6xl sm:text-7xl ${tone}`}>{text}</p>
+    </div>
+  );
+}
+
+// ---------- Question, ange, marche ----------
+
+function ActionPanel({ team, game }: { team: TeamView; game: GameView }) {
+  if ((team.phase === 'question' || team.phase === 'reveal') && team.question) return <QuestionPanel team={team} game={game} />;
+  if (team.phase === 'angel' || team.phase === 'angelReveal') return <AngelPanel team={team} game={game} />;
+  let text = 'Le groupe avance dans le couloir…';
+  if (team.phase === 'walk') {
+    const step = team.path[team.step];
+    text = step.kind === 'angel' ? 'Une lumière brille au bout du couloir…' : `${team.monster?.name ?? 'Un monstre'} approche !`;
+  } else if (team.phase === 'won') text = "L'Archimage est vaincu !";
+  else if (team.phase === 'lost') text = 'Plus aucun cœur…';
+  return (
+    <div className="panel flex min-h-48 items-center justify-center p-6">
+      <p className="title-gothic text-center text-5xl">{text}</p>
+    </div>
+  );
+}
+
+function Timer({ team }: { team: TeamView }) {
+  const remaining = useRemainingMs(team);
+  const seconds = Math.ceil(remaining / 1000);
+  const active = team.phase === 'question' || team.phase === 'angel';
+  const lastTick = useRef(0);
+  useEffect(() => {
+    if (!active || seconds > 5 || seconds <= 0 || seconds === lastTick.current) return;
+    lastTick.current = seconds;
+    playTick(seconds <= 3);
+  }, [seconds, active]);
+  const fraction = active && team.phaseDurationMs > 0 ? remaining / team.phaseDurationMs : 0;
+  return (
+    <div className="flex items-center gap-3">
+      <div className="h-4 flex-1 border-2 border-ink bg-stone-950">
+        <div className={`h-full ${seconds <= 5 ? 'bg-blood-400' : 'bg-gold-400'}`} style={{ width: `${fraction * 100}%`, transition: 'width 100ms linear' }} />
+      </div>
+      <span className={`w-12 text-right text-2xl font-semibold ${active && seconds <= 5 ? 'text-blood-400 [animation:shake_0.3s_infinite]' : ''}`}>{active ? `${seconds}s` : ''}</span>
+    </div>
+  );
+}
+
+function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
+  const question = team.question!;
+  const reveal = team.phase === 'reveal' ? team.reveal : null;
+  const myVote = game.you.vote;
+  const [error, setError] = useState<string | null>(null);
+  const category = CATEGORIES.find((c) => c.id === question.category)?.name;
+  const difficulty = DIFFICULTIES.find((d) => d.id === question.difficulty)?.name;
+
+  async function vote(choice: number) {
+    if (reveal || choice === myVote) return;
+    playSample('select', 0.4);
+    setError(await request((ack) => socket.emit('game:vote', choice, ack)));
+  }
+
+  // Touches 1 à 4 (ou A à D) pour répondre.
+  const voteRef = useRef(vote);
+  voteRef.current = vote;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      const index = ['1', '2', '3', '4'].indexOf(event.key) !== -1 ? Number(event.key) - 1 : LETTERS.indexOf(event.key.toUpperCase());
+      if (index >= 0) void voteRef.current(index);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const votersOf = (choice: number) => (reveal ? team.players.filter((p) => reveal.votes[p.id] === choice) : []);
+
+  return (
+    <div className="panel flex flex-col gap-4 p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="border-2 border-ink bg-stone-950 px-2 py-0.5 font-semibold text-gold-300">
+          {category} · {difficulty}
+        </span>
+        <span className="text-parchment/70">
+          Question {question.number} · {team.monster?.name} pose la question
+        </span>
+      </div>
+      <h3 className="text-2xl leading-snug font-semibold sm:text-3xl">{question.text}</h3>
+      <Timer team={team} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        {question.choices.map((choice, i) => {
+          const mine = myVote === i;
+          let look = mine ? 'bg-gold-400 text-ink' : 'bg-stone-700 hover:bg-stone-600';
+          if (reveal) {
+            if (i === reveal.correct) look = 'bg-emerald-600 text-parchment';
+            else if (i === reveal.teamAnswer || mine) look = 'bg-blood-500 text-parchment';
+            else look = 'bg-stone-800 text-parchment/50';
+          }
+          const voters = votersOf(i);
+          return (
+            <button
+              key={i}
+              type="button"
+              disabled={!!reveal}
+              onClick={() => void vote(i)}
+              aria-pressed={mine}
+              className={`relative flex min-h-16 items-center gap-3 border-[3px] border-ink px-3 py-2 text-left text-lg font-semibold shadow-[0_4px_0_var(--color-ink)] transition-colors active:translate-y-1 active:shadow-none disabled:active:translate-y-0 ${look} ${
+                reveal && i === reveal.teamAnswer ? 'ring-4 ring-gold-300' : ''
+              }`}
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-ink bg-stone-950 text-gold-300">{LETTERS[i]}</span>
+              <span className="flex-1">{choice}</span>
+              {voters.length > 0 && <VoterIcons voters={voters} />}
+            </button>
+          );
+        })}
+      </div>
+      <VoteStatus team={team} reveal={!!reveal} />
+      <ErrorMessage error={error} />
+    </div>
+  );
+}
+
+/** Petites têtes des héros qui ont voté pour une réponse (après la révélation). */
+function VoterIcons({ voters }: { voters: TeamPlayerView[] }) {
+  return (
+    <span className="flex -space-x-3">
+      {voters.map((p) => (
+        <span key={p.id} title={p.name} className="h-9 w-9 overflow-hidden border-2 border-ink bg-stone-950">
+          <Sprite id={p.hero} height={52} style={{ marginTop: -4, marginLeft: -12 }} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Qui a déjà voté (sans dire quoi). */
+function VoteStatus({ team, reveal }: { team: TeamView; reveal: boolean }) {
+  if (reveal || team.players.length < 2) return null;
+  const voted = team.players.filter((p) => p.voted).length;
+  return (
+    <p className="text-sm text-parchment/70">
+      Votes : {voted} / {team.players.length} — la majorité décide. Touches 1 à 4 pour répondre.
+    </p>
+  );
+}
+
+function AngelPanel({ team, game }: { team: TeamView; game: GameView }) {
+  const revealing = team.phase === 'angelReveal';
+  const myVote = game.you.angelVote;
+  const [error, setError] = useState<string | null>(null);
+
+  async function vote(gift: AngelGift) {
+    if (revealing || gift === myVote) return;
+    playSample('select', 0.4);
+    setError(await request((ack) => socket.emit('game:angelVote', gift, ack)));
+  }
+
+  return (
+    <div className="panel flex flex-col gap-4 p-5 sm:p-6">
+      <h3 className="title-gothic text-5xl">Un ange vous offre son aide</h3>
+      <p className="text-parchment/80">Choisissez ensemble son cadeau. En cas d'égalité, l'ange décide.</p>
+      {!revealing && <Timer team={team} />}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(Object.keys(ANGEL_GIFTS) as AngelGift[]).map((gift) => {
+          const chosen = revealing ? team.angelGift === gift : myVote === gift;
+          const voters = revealing && team.angelVotes ? team.players.filter((p) => team.angelVotes![p.id] === gift) : [];
+          return (
+            <button
+              key={gift}
+              type="button"
+              disabled={revealing}
+              onClick={() => void vote(gift)}
+              aria-pressed={chosen}
+              className={`flex items-center gap-4 border-[3px] border-ink p-4 text-left shadow-[0_4px_0_var(--color-ink)] ${chosen ? 'bg-gold-400 text-ink' : 'bg-stone-700 hover:bg-stone-600'} ${revealing && !chosen ? 'opacity-50' : ''}`}
+            >
+              <span className="text-4xl">{gift === 'heart' ? '❤' : '✚'}</span>
+              <span className="flex-1">
+                <span className="block text-xl font-semibold">{ANGEL_GIFTS[gift].name}</span>
+                <span className="text-sm">{ANGEL_GIFTS[gift].description}</span>
+              </span>
+              {voters.length > 0 && <VoterIcons voters={voters} />}
+            </button>
+          );
+        })}
+      </div>
+      <VoteStatus team={team} reveal={revealing} />
+      <ErrorMessage error={error} />
+    </div>
+  );
+}
+
+// ---------- Course : le groupe adverse ----------
+
+function RivalPanel({ team }: { team: TeamView }) {
+  return (
+    <aside className="panel flex flex-col gap-3 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-blood-400">{team.name}</span>
+        <span className="text-sm text-parchment/70">
+          Étape {Math.min(team.step + 1, team.path.length)} / {team.path.length}
+        </span>
+      </div>
+      <div className="border-[3px] border-ink">
+        <GameCanvas team={team.team} primary={false} />
+      </div>
+      <Hearts value={team.hearts} max={team.maxHearts} size={20} />
+      <p className="text-sm text-parchment/70">
+        {team.correctAnswers} bonne{team.correctAnswers > 1 ? 's' : ''} réponse{team.correctAnswers > 1 ? 's' : ''} · {team.players.map((p) => p.name).join(', ')}
+      </p>
+    </aside>
+  );
+}

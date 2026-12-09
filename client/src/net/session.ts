@@ -3,7 +3,7 @@
 
 import { readStored, writeStored } from '../storage';
 
-const KEY = 'evasion-session';
+const KEY = 'quiz-session';
 /** Temps laissé aux autres onglets pour répondre. */
 const ANSWER_MS = 200;
 
@@ -12,7 +12,7 @@ type TabMessage = { type: 'question' | 'pris'; token: string };
 /** Canal entre les onglets, ou null si le navigateur le refuse (cookies et données de sites bloqués). */
 function openChannel(): BroadcastChannel | null {
   try {
-    return new BroadcastChannel('evasion-sessions');
+    return new BroadcastChannel('quiz-sessions');
   } catch {
     return null;
   }

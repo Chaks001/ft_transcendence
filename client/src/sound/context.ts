@@ -2,7 +2,7 @@
 
 import { readStored, writeStored } from '../storage';
 
-const MUTED_KEY = 'evasion-muet';
+const MUTED_KEY = 'quiz-muet';
 
 interface Output {
   context: AudioContext;

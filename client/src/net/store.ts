@@ -1,12 +1,8 @@
 // État global du client, alimenté par le serveur (net/socket.ts).
-// Un petit store maison : React s'y abonne avec `useStore`, et Phaser le lit directement avec `getState`.
+// Un petit store maison : React s'y abonne avec `useStore`, et Phaser le lit directement avec `getState` / `subscribe`.
 
 import { useSyncExternalStore } from 'react';
-import type { GameEvent, GameResult, LobbyState, Snapshot } from '@quiz/shared';
-
-/** Temps d'affichage d'un message de la partie. */
-const FEED_MS = 6000;
-const FEED_LENGTH = 6;
+import type { GameResult, GameView, LobbyState } from '@quiz/shared';
 
 export interface ClientState {
   connected: boolean;
@@ -16,20 +12,10 @@ export interface ClientState {
   kicked: boolean;
   playerId: string | null;
   lobby: LobbyState | null;
-
-  /** Dernier état de la partie reçu du serveur. */
-  snapshot: Snapshot | null;
-  /** Derniers événements de la partie. */
-  feed: (GameEvent & { id: number })[];
+  /** Dernier état de la partie reçu, et le moment de sa réception (pour décompter le temps restant). */
+  game: GameView | null;
+  gameReceivedAt: number;
   result: GameResult | null;
-  /** Vrai pendant la cinématique de fin : le jeu reste affiché avant l'écran de résultat. */
-  ending: boolean;
-
-  /** Carte jouée en attente d'une salle cible (à choisir sur le plan) : sa place dans la main. */
-  targetingCard: number | null;
-  /** Salle où se trouve le joueur, et actions possibles à cet endroit (écrites par la scène Phaser). */
-  roomName: string;
-  hint: string;
 }
 
 let state: ClientState = {
@@ -38,13 +24,9 @@ let state: ClientState = {
   kicked: false,
   playerId: null,
   lobby: null,
-  snapshot: null,
-  feed: [],
+  game: null,
+  gameReceivedAt: 0,
   result: null,
-  ending: false,
-  targetingCard: null,
-  roomName: '',
-  hint: '',
 };
 
 const listeners = new Set<() => void>();
@@ -58,7 +40,7 @@ export function setState(patch: Partial<ClientState>) {
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -69,15 +51,6 @@ function subscribe(listener: () => void): () => void {
  */
 export function useStore<T>(selector: (s: ClientState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
-}
-
-let nextFeedId = 1;
-
-/** Ajoute un message de la partie, retiré au bout de quelques secondes. */
-export function pushFeed(event: GameEvent) {
-  const item = { ...event, id: nextFeedId++ };
-  setState({ feed: [...state.feed, item].slice(-FEED_LENGTH) });
-  setTimeout(() => setState({ feed: state.feed.filter((other) => other !== item) }), FEED_MS);
 }
 
 // En développement seulement : accès au store depuis la console pour déboguer.

@@ -1,0 +1,73 @@
+import { useState } from 'react';
+import { resumeHere } from './net/socket';
+import { useStore } from './net/store';
+import GameScreen from './screens/GameScreen';
+import Home from './screens/Home';
+import Lobby from './screens/Lobby';
+import ResultDialog from './screens/ResultDialog';
+import { isMuted, setMuted } from './sound';
+import Button from './ui/Button';
+
+export default function App() {
+  const lobby = useStore((s) => s.lobby);
+  const result = useStore((s) => s.result);
+  const kicked = useStore((s) => s.kicked);
+
+  const playing = lobby?.status === 'playing';
+  let screen;
+  if (!lobby) screen = <Home />;
+  // `key` : une nouvelle partie repart d'une scène neuve.
+  else if (playing) screen = <GameScreen key={lobby.gameNumber} />;
+  else screen = <Lobby lobby={lobby} />;
+  const showResult = !!lobby && !!result && !kicked;
+
+  return (
+    <main className="dungeon-bg flex min-h-screen flex-col items-center gap-6 px-4 py-4 text-parchment sm:px-8">
+      {/* Sous une fenêtre, le reste de la page ne répond plus (ni à la souris, ni au clavier). */}
+      <div className="contents" inert={kicked || showResult}>
+        <Header />
+        {screen}
+      </div>
+      {showResult && <ResultDialog result={result} />}
+      {kicked && (
+        <div role="alertdialog" aria-modal="true" aria-labelledby="kicked-title" className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/90 p-4">
+          <div className="panel flex max-w-md flex-col gap-4 p-6 text-center">
+            <h2 id="kicked-title" className="title-gothic text-5xl">Partie ouverte ailleurs</h2>
+            <p>Votre session a été reprise dans un autre onglet. Vous pouvez la récupérer ici.</p>
+            <Button autoFocus onClick={resumeHere}>
+              Reprendre ici
+            </Button>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
+
+/** Titre, bouton du son, état de la connexion. */
+function Header() {
+  const connected = useStore((s) => s.connected);
+  const ping = useStore((s) => s.ping);
+  const [muted, setMutedState] = useState(isMuted);
+
+  function toggleSound() {
+    setMuted(!muted);
+    setMutedState(!muted);
+  }
+
+  return (
+    <header className="flex w-full max-w-6xl flex-wrap items-center justify-between gap-3">
+      <h1 className="title-gothic text-4xl">Le Donjon du Savoir</h1>
+      <div className="flex items-center gap-3 text-sm">
+        <button type="button" onClick={toggleSound} className="border-2 border-ink bg-stone-800 px-2 py-1 font-semibold shadow-[0_3px_0_var(--color-ink)]">
+          {muted ? 'Son coupé' : 'Son activé'}
+        </button>
+        <span className="flex items-center gap-2 border-2 border-ink bg-stone-900 px-2 py-1">
+          <span className={`inline-block h-2.5 w-2.5 ${connected ? 'bg-emerald-400' : 'bg-blood-400'}`} />
+          {connected ? 'En ligne' : 'Hors ligne'}
+          {ping !== null && <span className="text-parchment/60">{ping} ms</span>}
+        </span>
+      </div>
+    </header>
+  );
+}

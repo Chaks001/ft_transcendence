@@ -59,11 +59,13 @@ export class Game {
   }
 
   vote(playerId: string, choice: number, now: number): string | null {
-    return this.runOf(playerId)?.vote(playerId, choice, now) ?? "Vous n'êtes pas dans cette partie.";
+    const run = this.runOf(playerId);
+    return run ? run.vote(playerId, choice, now) : "Vous n'êtes pas dans cette partie.";
   }
 
   angelVote(playerId: string, gift: AngelGift, now: number): string | null {
-    return this.runOf(playerId)?.angelVote(playerId, gift, now) ?? "Vous n'êtes pas dans cette partie.";
+    const run = this.runOf(playerId);
+    return run ? run.angelVote(playerId, gift, now) : "Vous n'êtes pas dans cette partie.";
   }
 
   setConnected(playerId: string, connected: boolean, now: number) {

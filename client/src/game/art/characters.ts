@@ -1,0 +1,109 @@
+// Personnages du jeu : chargement des feuilles d'animation et création des animations Phaser.
+// Les mesures (taille d'une image, position des pieds, échelle) viennent de characters.json,
+// produit par l'outil de préparation des images.
+
+import Phaser from 'phaser';
+import data from './characters.json';
+
+export type CharacterId = keyof typeof data;
+export type AnimName = 'idle' | 'run' | 'attack' | 'hit' | 'death';
+
+interface AnimInfo {
+  frames: number;
+  fps: number;
+  loop: boolean;
+}
+export interface CharacterInfo {
+  frameWidth: number;
+  frameHeight: number;
+  /** Position des pieds dans une image, en fraction de sa largeur et de sa hauteur. */
+  originX: number;
+  originY: number;
+  /** Échelle qui donne au personnage sa taille prévue dans le jeu. */
+  scale: number;
+  /** Hauteur visible du personnage dans le jeu, en pixels. */
+  height: number;
+  /** Les créatures volantes flottent à cette hauteur au-dessus du sol. */
+  lift: number;
+  anims: Partial<Record<AnimName, AnimInfo>>;
+}
+
+export const CHARACTERS = data as Record<CharacterId, CharacterInfo>;
+
+const textureKey = (id: CharacterId, anim: AnimName) => `${id}-${anim}`;
+export const animKey = textureKey;
+
+/** À appeler dans `preload` : charge toutes les feuilles d'animation. */
+export function preloadCharacters(scene: Phaser.Scene) {
+  for (const [id, info] of Object.entries(CHARACTERS) as [CharacterId, CharacterInfo][]) {
+    for (const anim of Object.keys(info.anims) as AnimName[]) {
+      scene.load.spritesheet(textureKey(id, anim), `/assets/characters/${id}/${anim}.png`, {
+        frameWidth: info.frameWidth,
+        frameHeight: info.frameHeight,
+      });
+    }
+  }
+}
+
+/** À appeler dans `create` : déclare les animations (une seule fois pour tout le jeu). */
+export function createCharacterAnims(scene: Phaser.Scene) {
+  for (const [id, info] of Object.entries(CHARACTERS) as [CharacterId, CharacterInfo][]) {
+    for (const [anim, { frames, fps, loop }] of Object.entries(info.anims) as [AnimName, AnimInfo][]) {
+      const key = animKey(id, anim);
+      if (scene.anims.exists(key)) continue;
+      scene.anims.create({
+        key,
+        frames: scene.anims.generateFrameNumbers(textureKey(id, anim), { start: 0, end: frames - 1 }),
+        frameRate: fps,
+        repeat: loop ? -1 : 0,
+      });
+    }
+  }
+}
+
+/** Un personnage posé sur le sol : `x`, `y` sont la position de ses pieds. */
+export class Character extends Phaser.GameObjects.Sprite {
+  readonly info: CharacterInfo;
+
+  constructor(
+    scene: Phaser.Scene,
+    readonly characterId: CharacterId,
+    x: number,
+    y: number,
+    facingLeft = false,
+  ) {
+    const info = CHARACTERS[characterId];
+    super(scene, x, y - info.lift, textureKey(characterId, 'idle'));
+    this.info = info;
+    this.setOrigin(info.originX, info.originY);
+    this.setScale(info.scale);
+    this.setFlipX(facingLeft);
+    scene.add.existing(this);
+    this.play({ key: animKey(characterId, 'idle'), startFrame: Math.floor(Math.random() * (info.anims.idle?.frames ?? 1)) });
+  }
+
+  has(anim: AnimName): boolean {
+    return !!this.info.anims[anim];
+  }
+
+  /** Joue une animation en boucle (repos, course). */
+  playLoop(anim: 'idle' | 'run') {
+    const key = animKey(this.characterId, this.has(anim) ? anim : 'idle');
+    if (this.anims.currentAnim?.key !== key || !this.anims.isPlaying) this.play(key);
+  }
+
+  /** Joue une animation une fois, puis revient au repos (sauf la mort, qui reste sur la dernière image). */
+  playOnce(anim: 'attack' | 'hit' | 'death', delayMs = 0) {
+    if (!this.has(anim)) return;
+    this.scene.time.delayedCall(delayMs, () => {
+      if (!this.active) return;
+      this.play(animKey(this.characterId, anim));
+      if (anim !== 'death') this.chain(animKey(this.characterId, 'idle'));
+    });
+  }
+
+  /** Hauteur visible à l'écran : pour placer un nom ou une barre de vie au-dessus. */
+  get headY(): number {
+    return this.y - this.info.height;
+  }
+}

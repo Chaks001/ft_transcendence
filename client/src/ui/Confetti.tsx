@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const COLORS = ['#ffcf4a', '#4fcf5b', '#ef4136', '#36609e', '#ffffff'];
+const COLORS = ['#f5c95b', '#ffe7a3', '#5fd38a', '#e05a4f', '#ecdcb4'];
 
 /** Pluie de confettis (animation CSS) pour fêter une victoire. */
 export default function Confetti() {

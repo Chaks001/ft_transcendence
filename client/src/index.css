@@ -1,0 +1,124 @@
+@import 'tailwindcss';
+/* Polices hébergées localement (aucune requête vers un service externe). */
+@import '@fontsource/pixelify-sans/400.css';
+@import '@fontsource/pixelify-sans/600.css';
+@import '@fontsource/jacquard-12/400.css';
+
+/* Palette et typographie : donjon de pierre, or, parchemin. Tout en pixel art. */
+@theme {
+  --font-sans: 'Pixelify Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Jacquard 12', 'Pixelify Sans', serif;
+
+  --color-ink: #120e16;
+  --color-stone-950: #15121b;
+  --color-stone-900: #1f1a27;
+  --color-stone-800: #2b2434;
+  --color-stone-700: #3a3145;
+  --color-stone-600: #4d4259;
+  --color-gold-300: #ffe7a3;
+  --color-gold-400: #f5c95b;
+  --color-gold-500: #d9a43a;
+  --color-gold-600: #a8751f;
+  --color-parchment: #ecdcb4;
+  --color-blood-400: #e05a4f;
+  --color-blood-500: #b8322a;
+  --color-blood-700: #6e1a17;
+  --color-emerald-400: #5fd38a;
+  --color-emerald-600: #2e8a52;
+  --color-sky-400: #6fb6ff;
+}
+
+/* Panneau de pierre : bordure en marches de pixels (sans arrondi), liseré doré. */
+@utility panel {
+  background: linear-gradient(180deg, var(--color-stone-800), var(--color-stone-900));
+  box-shadow:
+    0 0 0 3px var(--color-ink),
+    0 0 0 5px var(--color-gold-600),
+    0 0 0 8px var(--color-ink),
+    0 8px 0 8px rgb(0 0 0 / 0.45);
+}
+
+/* Titre en lettres gothiques pixelisées, doré avec contour sombre. */
+@utility title-gothic {
+  font-family: var(--font-display);
+  color: var(--color-gold-400);
+  text-shadow:
+    3px 0 0 var(--color-ink),
+    -3px 0 0 var(--color-ink),
+    0 3px 0 var(--color-ink),
+    0 -3px 0 var(--color-ink),
+    0 7px 0 var(--color-blood-700);
+  line-height: 0.95;
+}
+
+/* Contour sombre pour un texte posé sur le jeu. */
+@utility text-outline {
+  text-shadow:
+    2px 0 0 var(--color-ink),
+    -2px 0 0 var(--color-ink),
+    0 2px 0 var(--color-ink),
+    0 -2px 0 var(--color-ink);
+}
+
+/* Images en pixel art : pas de lissage quand on les agrandit. */
+@utility pixelated {
+  image-rendering: pixelated;
+}
+
+html,
+body {
+  background: var(--color-stone-950);
+}
+
+/* Fond des menus : briques du donjon, assombries par un halo. */
+@utility dungeon-bg {
+  background-color: var(--color-stone-950);
+  background-image:
+    radial-gradient(ellipse at 50% 20%, rgb(60 40 30 / 0.25), rgb(10 8 14 / 0.94) 70%),
+    url('/assets/decor/wall.png');
+  background-size: auto, 768px 256px;
+  image-rendering: pixelated;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes pop-in {
+  from { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.08); opacity: 1; }
+  to { transform: scale(1); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  45% { opacity: 0.85; }
+  55% { opacity: 0.95; }
+}
+
+@keyframes confetti-fall {
+  to { transform: translateY(110vh) rotate(720deg); }
+}
+
+/* Sprite animé d'un portrait de héros (feuille horizontale). */
+@keyframes sprite-play {
+  to { background-position-x: var(--sprite-end); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

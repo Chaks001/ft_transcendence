@@ -1,0 +1,87 @@
+// Test de bout en bout par le réseau : salon, réglages, course à deux groupes, votes, reconnexion, fin de partie.
+// Lancement : serveur démarré, puis `SERVER_URL=http://localhost:3000 node tests/e2e.cjs`.
+
+const { check, connect, finish, until, wait } = require('./helpers.cjs');
+
+async function main() {
+  const host = connect();
+  const guest = connect();
+  const third = connect();
+  check('connexion des trois joueurs', await until(() => host.id && guest.id && third.id));
+
+  // ---------- Salon ----------
+  check('pseudo refusé', (await host.ask('lobby:create', { name: '!' })).ok === false);
+  check('création du salon', (await host.ask('lobby:create', { name: 'Arthur' })).ok);
+  await until(() => host.lobby);
+  const { code } = host.lobby;
+  check('code à 4 lettres', /^[A-Z]{4}$/.test(code));
+  check('mauvais code refusé', (await guest.ask('lobby:join', { name: 'Lancelot', code: 'ZZZZ' })).ok === false);
+  check('un invité rejoint', (await guest.ask('lobby:join', { name: 'Lancelot', code: code.toLowerCase() })).ok);
+  check('un troisième rejoint', (await third.ask('lobby:join', { name: 'Guenièvre', code })).ok);
+  await until(() => host.lobby.players.length === 3);
+
+  check("seul l'hôte change les réglages", (await guest.ask('lobby:setSettings', { ...host.lobby.settings, difficulty: 'hard' })).ok === false);
+  check('choix du héros', (await guest.ask('lobby:setHero', 'wizard')).ok);
+  check('héros inconnu refusé', (await guest.ask('lobby:setHero', 'dragon')).ok === false);
+  check('au moins une catégorie', (await host.ask('lobby:setSettings', { mode: 'coop', categories: [], difficulty: 'easy' })).ok === false);
+  check('passage en course', (await host.ask('lobby:setSettings', { mode: 'race', categories: ['histoire', 'sciences'], difficulty: 'easy' })).ok);
+  await until(() => host.lobby.settings.mode === 'race');
+  const teams = host.lobby.players.map((p) => p.team);
+  check('les joueurs sont répartis en deux groupes', teams.includes(0) && teams.includes(1));
+  // On met l'hôte et l'invité ensemble chez les Lions, le troisième chez les Dragons.
+  await guest.ask('lobby:setTeam', 0);
+  await third.ask('lobby:setTeam', 1);
+  await host.ask('lobby:setTeam', 0);
+  await until(() => host.lobby.players.filter((p) => p.team === 0).length === 2);
+  check('groupes choisis', host.lobby.players.filter((p) => p.team === 1).length === 1);
+
+  // ---------- Partie ----------
+  check("l'invité ne peut pas lancer", (await guest.ask('lobby:start')).ok === false);
+  check('lancement', (await host.ask('lobby:start')).ok);
+  check('tout le monde reçoit la partie', await until(() => host.game && guest.game && third.game));
+  check('chacun voit son groupe en premier', host.team().team === 0 && third.team().team === 1);
+  check('deux groupes en course', host.game.teams.length === 2);
+
+  check('première question', await until(() => host.team().phase === 'question' && third.team().phase === 'question', 8000));
+  const question = host.team().question;
+  check('question complète', question && question.choices.length === 4 && ['histoire', 'sciences'].includes(question.category));
+  check('les deux groupes ont la même question', JSON.stringify(third.team().question) === JSON.stringify(question));
+  check("on ne voit pas la question de l'autre groupe", host.game.teams[1].question === null);
+
+  check('vote', (await host.ask('game:vote', 2)).ok);
+  check('vote invalide refusé', (await host.ask('game:vote', 9)).ok === false);
+  check('vote secret : on sait qui a voté, pas quoi', await until(() => guest.team().players.find((p) => p.id === host.id).voted && !('vote' in guest.team().players[0])));
+  check("son propre vote est rappelé", host.game.you.vote === 2);
+
+  // L'invité se déconnecte, puis revient avec le même jeton.
+  guest.socket.disconnect();
+  await wait(300);
+  const back = connect(guest.token);
+  check('reconnexion : retour dans la partie', await until(() => back.game && back.team().phase === 'question'));
+  check('reconnexion : même identifiant', back.id === guest.id);
+
+  // Tout le monde a voté : la question se termine sans attendre les 20 secondes.
+  await back.ask('game:vote', 2);
+  check('fin anticipée quand tous ont voté', await until(() => host.team().phase === 'reveal', 3000));
+  const reveal = host.team().reveal;
+  check('révélation : bonne réponse et votes', reveal && reveal.correct >= 0 && reveal.votes[host.id] === 2 && reveal.votes[guest.id] === 2);
+  check('révélation : réponse du groupe = majorité', reveal.teamAnswer === 2);
+  const hearts = host.team().hearts;
+  check('cœurs cohérents avec la réponse', reveal.outcome === (reveal.correct === 2 ? 'hit' : 'hurt') && hearts === (reveal.outcome === 'hit' ? 5 : 4));
+
+  // ---------- Fin : les Dragons abandonnent, les Lions gagnent la course ----------
+  third.socket.emit('lobby:leave');
+  check('fin de partie', await until(() => host.result, 8000));
+  check('les Lions gagnent', host.result.winner === 0);
+  check('résultat : expérience des joueurs', host.result.players.every((p) => typeof p.xp === 'number'));
+  check('retour au salon après la partie', await until(() => host.lobby.status === 'lobby'));
+  check('on peut rejouer', (await host.ask('lobby:setSettings', { mode: 'coop', categories: ['arts'], difficulty: 'normal' })).ok);
+
+  for (const p of [host, back, third]) p.socket.disconnect();
+  finish();
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
