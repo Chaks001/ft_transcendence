@@ -5,7 +5,7 @@ import GameScreen from './screens/GameScreen';
 import Home from './screens/Home';
 import Lobby from './screens/Lobby';
 import ResultDialog from './screens/ResultDialog';
-import { isMuted, setMuted } from './sound';
+import { isMusicOff, isMuted, setMusicOff, setMuted } from './sound';
 import Button from './ui/Button';
 
 export default function App() {
@@ -49,10 +49,16 @@ function Header({ showTitle }: { showTitle: boolean }) {
   const connected = useStore((s) => s.connected);
   const ping = useStore((s) => s.ping);
   const [muted, setMutedState] = useState(isMuted);
+  const [musicOff, setMusicOffState] = useState(isMusicOff);
 
   function toggleSound() {
     setMuted(!muted);
     setMutedState(!muted);
+  }
+
+  function toggleMusic() {
+    setMusicOff(!musicOff);
+    setMusicOffState(!musicOff);
   }
 
   return (
@@ -62,6 +68,9 @@ function Header({ showTitle }: { showTitle: boolean }) {
       <div className="flex items-center gap-3 text-sm">
         <button type="button" onClick={toggleSound} className="border-2 border-ink bg-stone-800 px-2 py-1 font-semibold shadow-[0_3px_0_var(--color-ink)]">
           {muted ? 'Son coupé' : 'Son activé'}
+        </button>
+        <button type="button" onClick={toggleMusic} disabled={muted} className="border-2 border-ink bg-stone-800 px-2 py-1 font-semibold shadow-[0_3px_0_var(--color-ink)] disabled:opacity-50">
+          {musicOff || muted ? 'Musique coupée' : 'Musique activée'}
         </button>
         <span className="flex items-center gap-2 border-2 border-ink bg-stone-900 px-2 py-1">
           <span className={`inline-block h-2.5 w-2.5 ${connected ? 'bg-emerald-400' : 'bg-blood-400'}`} />

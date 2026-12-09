@@ -27,9 +27,20 @@ Les bandes du couloir ont été assemblées à partir des tuiles de DungeonTiles
 | Asset | Author | License | Used for |
 | --- | --- | --- | --- |
 | [Interface Sounds](https://opengameart.org/content/interface-sounds) | Kenney | CC0 1.0 | Clicks, selection, error (`client/public/assets/audio/`) |
-| [Dark Sci-Fi Audio Pack](https://opengameart.org/content/dark-sci-fi-audio-pack) | SRG774 | CC0 1.0 | Victory jingle, button hover |
+| [Dark Sci-Fi Audio Pack](https://opengameart.org/content/dark-sci-fi-audio-pack) | SRG774 | CC0 1.0 | Button hover |
 
 Sword hits, monster hits, the angel's chime and the countdown ticks are generated in code (Web Audio API).
+
+## Music / Musique
+
+| Track | Author | License | Used for (`client/public/assets/music/`) |
+| --- | --- | --- | --- |
+| [Medieval: Minstrel Dance](https://opengameart.org/content/medieval-minstrel-dance) (loop) | RandomMind | CC0 1.0 | Home and lobby (`menu.ogg`) |
+| [Medieval: The Old Tower Inn](https://opengameart.org/content/medieval-the-old-tower-inn) (loop) | RandomMind | CC0 1.0 | Corridor (`corridor.ogg`) |
+| [Epic Boss Battle](https://opengameart.org/content/boss-battle-music) | Juhani Junkala (SubspaceAudio) | CC0 1.0 | Boss and Archmage (`boss.ogg`) |
+| [Medieval: Victory Theme](https://opengameart.org/content/medieval-victory-theme) | RandomMind | CC0 1.0 | Victory (`victory.ogg`) |
+
+The tracks were converted from WAV/MP3 to OGG Vorbis (smaller files); the music itself is unchanged.
 
 ## Fonts / Polices
 
@@ -40,4 +51,4 @@ Sword hits, monster hits, the angel's chime and the countdown ticks are generate
 
 ## Security check / Vérification
 
-Every downloaded archive was checked before use: listed without extraction (only PNG images and license texts), scanned with Windows Defender (no threat found), then only the needed images were extracted.
+Every downloaded file was checked before use. Image archives were listed without extraction (only PNG images and license texts), then only the needed images were extracted. Music files were checked to be plain audio (WAV/MP3, sizes matching the download pages). Everything was scanned with Windows Defender (no threat found).

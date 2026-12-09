@@ -2,3 +2,4 @@
 
 export { isMuted, setMuted } from './context';
 export * from './effects';
+export { isMusicOff, setMusicOff } from './music';

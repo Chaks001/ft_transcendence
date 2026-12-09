@@ -8,7 +8,6 @@ const SAMPLES = {
   error: 'error.ogg',
   hover: 'hover.ogg',
   select: 'select.ogg',
-  victory: 'victory.ogg',
 };
 type SampleName = keyof typeof SAMPLES;
 

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { HERO_NAMES, XP_PER_LEVEL, type GameResult } from '@quiz/shared';
 import { closeResult, socket } from '../net/socket';
 import { useStore } from '../net/store';
-import { playDefeat, playSample } from '../sound';
+import { playDefeat } from '../sound';
 import Button from '../ui/Button';
 import Confetti from '../ui/Confetti';
 import Sprite from '../ui/Sprite';
@@ -16,9 +16,9 @@ export default function ResultDialog({ result }: { result: GameResult }) {
   const minutes = Math.floor(result.durationMs / 60_000);
   const seconds = Math.round((result.durationMs % 60_000) / 1000);
 
+  // La victoire a sa musique (voir sound/soundtrack.ts) ; la défaite, un bruitage.
   useEffect(() => {
-    if (won) playSample('victory', 0.6);
-    else playDefeat();
+    if (!won) playDefeat();
   }, [won]);
 
   let title = won ? 'Victoire !' : 'Défaite…';
