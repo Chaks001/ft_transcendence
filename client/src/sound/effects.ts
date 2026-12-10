@@ -1,7 +1,7 @@
 // Les bruitages : quelques fichiers courts (interface, CC0, voir public/assets/audio) et des sons fabriqués
 // avec la Web Audio API (coups d'épée, monstre qui frappe, soin de l'ange, tic-tac).
 
-import { audio } from './context';
+import { audio, loadBuffer } from './context';
 
 const SAMPLES = {
   click: 'click.ogg',
@@ -11,32 +11,13 @@ const SAMPLES = {
 };
 type SampleName = keyof typeof SAMPLES;
 
-const loaded = new Map<SampleName, Promise<AudioBuffer | null>>();
-
-/** Charge un bruitage, une seule fois. Renvoie null en cas d'échec : le jeu continue sans lui. */
-function loadSample(name: SampleName, context: AudioContext): Promise<AudioBuffer | null> {
-  let sample = loaded.get(name);
-  if (!sample) {
-    sample = fetch(`/assets/audio/${SAMPLES[name]}`)
-      .then((response) => response.arrayBuffer())
-      .then((data) => context.decodeAudioData(data))
-      .catch(() => {
-        loaded.delete(name); // On réessaiera la prochaine fois.
-        return null;
-      });
-    loaded.set(name, sample);
-  }
-  return sample;
-}
-
-/** `rate` change la vitesse, donc la hauteur du son. */
-export function playSample(name: SampleName, volume: number, rate = 1) {
+export function playSample(name: SampleName, volume: number) {
   const out = audio();
   if (!out) return;
   const { context, master } = out;
-  void loadSample(name, context).then((buffer) => {
+  void loadBuffer(`/assets/audio/${SAMPLES[name]}`, context).then((buffer) => {
     if (!buffer) return;
-    const source = new AudioBufferSourceNode(context, { buffer, playbackRate: rate });
+    const source = new AudioBufferSourceNode(context, { buffer });
     source.connect(new GainNode(context, { gain: volume })).connect(master);
     source.start();
   });
@@ -88,9 +69,9 @@ export function playSlash(delay = 0) {
 }
 
 /** Le monstre frappe : choc sourd. */
-export function playHurt(delay = 0) {
-  playNoise(0.5, 0.3, { type: 'lowpass', frequency: 500 }, delay);
-  playTones([[110, 0.25], [70, 0.3]], 'square', 0.05, delay);
+export function playHurt() {
+  playNoise(0.5, 0.3, { type: 'lowpass', frequency: 500 });
+  playTones([[110, 0.25], [70, 0.3]], 'square', 0.05);
 }
 
 export function playMonsterDeath() {

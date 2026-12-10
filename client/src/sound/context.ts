@@ -47,6 +47,24 @@ export function fade({ gain, context }: GainNode, volume: number, seconds: numbe
   gain.linearRampToValueAtTime(volume, now + seconds);
 }
 
+const buffers = new Map<string, Promise<AudioBuffer | null>>();
+
+/** Charge et décode un fichier son, une seule fois. Renvoie null en cas d'échec : le jeu continue sans lui. */
+export function loadBuffer(url: string, context: AudioContext): Promise<AudioBuffer | null> {
+  let buffer = buffers.get(url);
+  if (!buffer) {
+    buffer = fetch(url)
+      .then((response) => response.arrayBuffer())
+      .then((data) => context.decodeAudioData(data))
+      .catch(() => {
+        buffers.delete(url); // On réessaiera la prochaine fois.
+        return null;
+      });
+    buffers.set(url, buffer);
+  }
+  return buffer;
+}
+
 export function isMuted(): boolean {
   return muted;
 }

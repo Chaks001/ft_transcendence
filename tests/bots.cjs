@@ -2,19 +2,20 @@
 // Usage : node tests/bots.cjs <CODE> [nombre=2] [groupe=0|1]
 // Ils rejoignent le salon, puis votent au hasard après quelques secondes de « réflexion ».
 
+const { ANGEL_GIFTS, CHOICES_PER_QUESTION, HEROES } = require('../shared/dist');
 const { connect, wait } = require('./helpers.cjs');
 
 const NAMES = ['Gauvain', 'Yvain', 'Mordred', 'Bohort', 'Tristan', 'Iseult', 'Viviane', 'Morgane'];
-const HEROES = ['knight', 'wizard', 'huntress', 'fighter'];
 
 async function bot(code, index, team) {
   const player = connect();
   await wait(300);
-  const reply = await player.ask('lobby:join', { name: NAMES[index % NAMES.length], code });
-  if (!reply.ok) return console.log(`${NAMES[index]} : ${reply.error}`);
+  const name = NAMES[index % NAMES.length];
+  const reply = await player.ask('lobby:join', { name, code });
+  if (!reply.ok) return console.log(`${name} : ${reply.error}`);
   await player.ask('lobby:setHero', HEROES[(index + 1) % HEROES.length]);
   if (team !== undefined) await player.ask('lobby:setTeam', team);
-  console.log(`${NAMES[index]} a rejoint ${code}`);
+  console.log(`${name} a rejoint ${code}`);
 
   let lastBeat = -1;
   player.socket.on('game:state', async (game) => {
@@ -23,8 +24,11 @@ async function bot(code, index, team) {
     lastBeat = mine.beat;
     if (mine.phase !== 'question' && mine.phase !== 'angel') return;
     await wait(2000 + Math.random() * 5000);
-    if (mine.phase === 'question') player.socket.emit('game:vote', Math.floor(Math.random() * 4), () => {});
-    else player.socket.emit('game:angelVote', Math.random() < 0.5 ? 'heart' : 'heal', () => {});
+    if (mine.phase === 'question') player.socket.emit('game:vote', Math.floor(Math.random() * CHOICES_PER_QUESTION), () => {});
+    else {
+      const gifts = Object.keys(ANGEL_GIFTS);
+      player.socket.emit('game:angelVote', gifts[Math.floor(Math.random() * gifts.length)], () => {});
+    }
   });
   player.socket.on('lobby:state', (lobby) => {
     if (!lobby) process.exit(0);

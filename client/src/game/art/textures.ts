@@ -1,4 +1,4 @@
-// Petites textures dessinées en code : halo de lumière, voile sombre des bords, chaîne, étincelle.
+// Petites textures dessinées en code : halo de lumière, voiles sombres (bords, plafond), chaîne, étincelle, applique murale.
 
 import Phaser from 'phaser';
 

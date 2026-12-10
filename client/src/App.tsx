@@ -44,32 +44,39 @@ export default function App() {
   );
 }
 
-/** Titre, bouton du son, état de la connexion. */
+const HEADER_BUTTON = 'border-2 border-ink bg-stone-800 px-2 py-1 font-semibold shadow-[0_3px_0_var(--color-ink)] disabled:opacity-50';
+
+/** Titre, boutons du son et de la musique, état de la connexion. */
 function Header({ showTitle }: { showTitle: boolean }) {
   const connected = useStore((s) => s.connected);
   const ping = useStore((s) => s.ping);
   const [muted, setMutedState] = useState(isMuted);
   const [musicOff, setMusicOffState] = useState(isMusicOff);
 
-  function toggleSound() {
-    setMuted(!muted);
-    setMutedState(!muted);
-  }
-
-  function toggleMusic() {
-    setMusicOff(!musicOff);
-    setMusicOffState(!musicOff);
-  }
-
   return (
     <header className="flex w-full max-w-6xl flex-wrap items-center justify-between gap-3">
       {/* Sur l'accueil, le grand titre suffit. */}
       <h1 className={`title-gothic text-4xl ${showTitle ? '' : 'invisible'}`}>Le Donjon du Savoir</h1>
       <div className="flex items-center gap-3 text-sm">
-        <button type="button" onClick={toggleSound} className="border-2 border-ink bg-stone-800 px-2 py-1 font-semibold shadow-[0_3px_0_var(--color-ink)]">
+        <button
+          type="button"
+          onClick={() => {
+            setMuted(!muted);
+            setMutedState(!muted);
+          }}
+          className={HEADER_BUTTON}
+        >
           {muted ? 'Son coupé' : 'Son activé'}
         </button>
-        <button type="button" onClick={toggleMusic} disabled={muted} className="border-2 border-ink bg-stone-800 px-2 py-1 font-semibold shadow-[0_3px_0_var(--color-ink)] disabled:opacity-50">
+        <button
+          type="button"
+          onClick={() => {
+            setMusicOff(!musicOff);
+            setMusicOffState(!musicOff);
+          }}
+          disabled={muted}
+          className={HEADER_BUTTON}
+        >
           {musicOff || muted ? 'Musique coupée' : 'Musique activée'}
         </button>
         <span className="flex items-center gap-2 border-2 border-ink bg-stone-900 px-2 py-1">

@@ -1,7 +1,7 @@
 /** Rangée de cœurs en pixel art : pleins, puis vides. */
-export default function Hearts({ value, max, size = 26, className = '' }: { value: number; max: number; size?: number; className?: string }) {
+export default function Hearts({ value, max, size = 26 }: { value: number; max: number; size?: number }) {
   return (
-    <span className={`inline-flex flex-wrap items-center gap-1 ${className}`} role="img" aria-label={`${value} cœur${value > 1 ? 's' : ''} sur ${max}`}>
+    <span className="inline-flex flex-wrap items-center gap-1" role="img" aria-label={`${value} cœur${value > 1 ? 's' : ''} sur ${max}`}>
       {Array.from({ length: max }, (_, i) => (
         <img
           key={i}

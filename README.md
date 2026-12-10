@@ -20,9 +20,10 @@ Two modes:
 ### With Docker (as in the evaluation)
 
 ```sh
-cp .env.example .env      # then change the passwords
-docker compose up --build
+make            # creates .env from .env.example if missing, then builds and starts everything
 ```
+
+Other commands: `make down` (stop), `make logs`, `make re` (rebuild), `make fclean` (stop and erase the database).
 
 Open <https://localhost:8443> (self-signed certificate: accept the browser warning).
 
@@ -40,7 +41,7 @@ npm run dev:client        # Vite on http://localhost:5173 (proxies /api and /soc
 
 ```sh
 npm test                                  # game rules, no network
-SERVER_URL=http://localhost:3000 npm run test:e2e   # full game over the network (server must be running)
+npm run test:e2e   # full game over the network (server must be running; other address: SERVER_URL)
 node tests/bots.cjs ABCD 3 [team]         # 3 bot players join lobby ABCD and vote at random
 ```
 

@@ -3,7 +3,7 @@
 // d'où les types `unknown`) et les transmet au service des salons.
 
 import { OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway } from '@nestjs/websockets';
-import type { AngelGift, ClientToServerEvents, HeroId, LobbySettings, Reply } from '@quiz/shared';
+import { ANGEL_GIFTS, type AngelGift, type ClientToServerEvents, type HeroId, type LobbySettings, type Reply } from '@quiz/shared';
 import { GameError, LobbiesService } from './lobbies.service';
 import type { GameServer, GameSocket } from './lobby';
 
@@ -27,7 +27,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   }
 
   handleConnection(socket: GameSocket) {
-    socket.data.session = this.lobbies.connect(socket, socket.handshake.auth.token);
+    this.lobbies.connect(socket, socket.handshake.auth.token);
   }
 
   handleDisconnect(socket: GameSocket) {
@@ -96,8 +96,8 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   @On('game:angelVote')
   angelVote({ data }: GameSocket, gift: unknown) {
     return reply(() => {
-      if (gift !== 'heart' && gift !== 'heal') throw new GameError('Choix invalide.');
-      this.lobbies.angelVote(data.session, gift satisfies AngelGift);
+      if (typeof gift !== 'string' || !Object.hasOwn(ANGEL_GIFTS, gift)) throw new GameError('Choix invalide.');
+      this.lobbies.angelVote(data.session, gift as AngelGift);
     });
   }
 }

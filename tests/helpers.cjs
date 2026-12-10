@@ -53,4 +53,4 @@ function connect(token = randomUUID()) {
   return player;
 }
 
-module.exports = { SERVER_URL, check, finish, wait, until, connect };
+module.exports = { check, finish, wait, until, connect };

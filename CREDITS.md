@@ -19,8 +19,8 @@ Tous les éléments graphiques et sonores externes sont sous licence **CC0 1.0**
 | [Evil Wizard 2](https://luizmelo.itch.io/evil-wizard-2) | Luiz Melo | CC0 1.0 | Final boss: the Archmage |
 | [16x16 DungeonTileset II](https://0x72.itch.io/dungeontileset-ii) | 0x72 | CC0 1.0 | Corridor walls, floor, columns, banners, angel, hearts (`client/public/assets/decor/`) |
 
-The corridor strips (`wall.png`, `floor.png`) were assembled from DungeonTileset II tiles. Only the images used by the game were copied.
-Les bandes du couloir ont été assemblées à partir des tuiles de DungeonTileset II. Seules les images utilisées ont été copiées.
+The corridor strips (`wall.png`, `floor.png`) were assembled from DungeonTileset II tiles. Only the images used by the game were copied, plus a few kept for planned features (coin, chest, flasks, crate, skull).
+Les bandes du couloir ont été assemblées à partir des tuiles de DungeonTileset II. Seules les images utilisées ont été copiées, plus quelques-unes gardées pour des règles prévues (pièce, coffre, fioles, caisse, crâne).
 
 ## Sounds / Sons
 

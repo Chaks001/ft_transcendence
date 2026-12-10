@@ -10,7 +10,7 @@ npm run dev:server      # serveur sur le port 3000
 npm run dev:client      # site sur http://localhost:5173
 ```
 
-Pour tout lancer comme à l'évaluation : `cp .env.example .env`, puis `docker compose up --build`, puis <https://localhost:8443>.
+Pour tout lancer comme à l'évaluation : `make` (il crée le `.env` s'il manque, puis lance Docker), puis <https://localhost:8443>. Aussi : `make down` (arrêter), `make logs`, `make re` (reconstruire), `make fclean` (arrêter et effacer la base).
 
 Pour essayer à plusieurs sans réunir l'équipe : créez un salon dans le navigateur, puis `node tests/bots.cjs CODE 3` (3 robots qui votent au hasard ; ajoutez `0` ou `1` à la fin pour choisir leur groupe en mode course).
 
@@ -27,6 +27,8 @@ Pour essayer à plusieurs sans réunir l'équipe : créez un salon dans le navig
 | Changer un écran (accueil, salon, partie, fin) | `client/src/screens/` |
 | Changer les couleurs, les polices | `client/src/index.css` |
 | Changer les sons | `client/src/sound/effects.ts` |
+
+Dans `client/public/assets/decor/`, six images ne sont pas encore utilisées : `coin`, `chest_full_open`, `flask_big_red`, `flask_big_blue`, `crate` et `skull`. Elles sont gardées pour les règles prévues (pièces, marchand, coffres, potions, décor).
 
 ## Ajouter des questions
 
@@ -49,7 +51,7 @@ Le serveur vérifie le fichier au démarrage : une faute (catégorie inconnue, r
 ## Tests
 
 - `npm test` : les règles (majorité, parcours, ange, course, victoire, défaite), sans réseau.
-- `SERVER_URL=http://localhost:3000 npm run test:e2e` : une vraie partie par le réseau (salon, course, votes, reconnexion, fin).
+- `npm run test:e2e` (serveur lancé) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin).
 
 ## Ce qui reste à faire (par modules)
 

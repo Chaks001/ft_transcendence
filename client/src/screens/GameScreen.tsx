@@ -1,33 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   ANGEL_GIFTS,
   CATEGORIES,
   DIFFICULTIES,
-  XP_PER_LEVEL,
   type AngelGift,
   type GameView,
+  type PathStep,
   type TeamPlayerView,
   type TeamView,
 } from '@quiz/shared';
-import GameCanvas from '../game/GameCanvas';
-import { request, socket } from '../net/socket';
+import { socket } from '../net/socket';
 import { useStore } from '../net/store';
+import { useRequest } from '../net/useRequest';
 import { playSample, playTick } from '../sound';
 import ErrorMessage from '../ui/ErrorMessage';
 import Hearts from '../ui/Hearts';
 import Sprite from '../ui/Sprite';
+import XpBar from '../ui/XpBar';
+
+// Phaser est lourd : il n'est chargé qu'au lancement de la première partie.
+const GameCanvas = lazy(() => import('../game/GameCanvas'));
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
-/** Temps restant de l'étape en cours, recalculé plusieurs fois par seconde. */
-function useRemainingMs(team: TeamView | undefined): number {
+/** Temps restant de l'étape en cours, recalculé plusieurs fois par seconde tant que `active`. */
+function useRemainingMs(team: TeamView, active: boolean): number {
   const receivedAt = useStore((s) => s.gameReceivedAt);
   const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
+    if (!active) return;
     const timer = setInterval(() => setNow(performance.now()), 100);
     return () => clearInterval(timer);
-  }, []);
-  if (!team) return 0;
+  }, [active]);
   return Math.max(0, team.phaseRemainingMs - (now - receivedAt));
 }
 
@@ -40,7 +44,9 @@ export default function GameScreen() {
     <section className="flex w-full max-w-6xl flex-col gap-4">
       <StatusBar team={mine} game={game} />
       <div className="panel relative mx-auto w-full max-w-[calc(56vh*2)] overflow-hidden">
-        <GameCanvas team={mine.team} primary />
+        <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
+          <GameCanvas team={mine.team} primary />
+        </Suspense>
         <PhaseBanner team={mine} />
       </div>
       <div className={`grid gap-6 ${rival ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
@@ -54,8 +60,7 @@ export default function GameScreen() {
 // ---------- Barre d'état ----------
 
 function StatusBar({ team, game }: { team: TeamView; game: GameView }) {
-  const me = team.players.find((p) => p.id === game.you.id);
-  const xp = me?.xp ?? 0;
+  const xp = team.players.find((p) => p.id === game.you.id)?.xp ?? 0;
   return (
     <div className="panel flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
       <div className="flex items-center gap-3">
@@ -64,14 +69,19 @@ function StatusBar({ team, game }: { team: TeamView; game: GameView }) {
       </div>
       <PathProgress team={team} />
       <div className="flex min-w-44 items-center gap-2" title="Expérience gagnée pendant cette partie">
-        <span className="text-sm font-semibold text-gold-300">Niv. {1 + Math.floor(xp / XP_PER_LEVEL)}</span>
-        <div className="h-3 flex-1 border-2 border-ink bg-stone-950">
-          <div className="h-full bg-gold-400 transition-[width] duration-700" style={{ width: `${((xp % XP_PER_LEVEL) / XP_PER_LEVEL) * 100}%` }} />
-        </div>
+        <XpBar xp={xp} />
         <span className="text-sm text-parchment/70">{xp} XP</span>
       </div>
     </div>
   );
+}
+
+/** Nom et symbole d'une case du parcours (les monstres ordinaires montrent leur numéro). */
+function stepLook(step: PathStep): { label: string; icon?: string } {
+  if (step.kind === 'angel') return { label: 'Ange', icon: '✚' };
+  if (step.rank === 'final') return { label: 'Boss final', icon: '♛' };
+  if (step.rank === 'boss') return { label: 'Boss', icon: '☠' };
+  return { label: 'Monstre' };
 }
 
 /** Le parcours : une case par rencontre, celle en cours en surbrillance. */
@@ -81,7 +91,7 @@ function PathProgress({ team }: { team: TeamView }) {
       {team.path.map((step, i) => {
         const done = i < team.step || (i === team.step && team.phase === 'won');
         const current = i === team.step && !done;
-        const label = step.kind === 'angel' ? 'Ange' : step.rank === 'final' ? 'Boss final' : step.rank === 'boss' ? 'Boss' : 'Monstre';
+        const { label, icon } = stepLook(step);
         return (
           <li key={i} className="flex items-center gap-1">
             {i > 0 && <span className={`h-1 w-4 ${i <= team.step ? 'bg-gold-500' : 'bg-stone-600'}`} />}
@@ -91,7 +101,7 @@ function PathProgress({ team }: { team: TeamView }) {
                 current ? 'bg-gold-400 text-ink ring-2 ring-gold-300' : done ? 'bg-stone-600 text-parchment/60 line-through' : 'bg-stone-900 text-parchment/80'
               }`}
             >
-              {step.kind === 'angel' ? '✚' : step.rank === 'final' ? '♛' : step.rank === 'boss' ? '☠' : i + 1}
+              {icon ?? i + 1}
             </span>
           </li>
         );
@@ -143,9 +153,9 @@ function ActionPanel({ team, game }: { team: TeamView; game: GameView }) {
 }
 
 function Timer({ team }: { team: TeamView }) {
-  const remaining = useRemainingMs(team);
-  const seconds = Math.ceil(remaining / 1000);
   const active = team.phase === 'question' || team.phase === 'angel';
+  const remaining = useRemainingMs(team, active);
+  const seconds = Math.ceil(remaining / 1000);
   const lastTick = useRef(0);
   useEffect(() => {
     if (!active || seconds > 5 || seconds <= 0 || seconds === lastTick.current) return;
@@ -167,25 +177,23 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
   const question = team.question!;
   const reveal = team.phase === 'reveal' ? team.reveal : null;
   const myVote = game.you.vote;
-  const [error, setError] = useState<string | null>(null);
+  const { send, error } = useRequest();
   const category = CATEGORIES.find((c) => c.id === question.category)?.name;
   const difficulty = DIFFICULTIES.find((d) => d.id === question.difficulty)?.name;
 
   async function vote(choice: number) {
     if (reveal || choice === myVote) return;
     playSample('select', 0.4);
-    setError(await request((ack) => socket.emit('game:vote', choice, ack)));
+    await send((ack) => socket.emit('game:vote', choice, ack));
   }
 
   // Touches 1 à 4 (ou A à D) pour répondre.
-  const voteRef = useRef(vote);
-  voteRef.current = vote;
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    const index = Math.max(['1', '2', '3', '4'].indexOf(event.key), LETTERS.indexOf(event.key.toUpperCase()));
+    if (index >= 0) void vote(index);
+  });
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-      const index = ['1', '2', '3', '4'].indexOf(event.key) !== -1 ? Number(event.key) - 1 : LETTERS.indexOf(event.key.toUpperCase());
-      if (index >= 0) void voteRef.current(index);
-    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -265,12 +273,12 @@ function VoteStatus({ team, reveal }: { team: TeamView; reveal: boolean }) {
 function AngelPanel({ team, game }: { team: TeamView; game: GameView }) {
   const revealing = team.phase === 'angelReveal';
   const myVote = game.you.angelVote;
-  const [error, setError] = useState<string | null>(null);
+  const { send, error } = useRequest();
 
   async function vote(gift: AngelGift) {
     if (revealing || gift === myVote) return;
     playSample('select', 0.4);
-    setError(await request((ack) => socket.emit('game:angelVote', gift, ack)));
+    await send((ack) => socket.emit('game:angelVote', gift, ack));
   }
 
   return (
@@ -319,7 +327,9 @@ function RivalPanel({ team }: { team: TeamView }) {
         </span>
       </div>
       <div className="border-[3px] border-ink">
-        <GameCanvas team={team.team} primary={false} />
+        <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
+          <GameCanvas team={team.team} primary={false} />
+        </Suspense>
       </div>
       <Hearts value={team.hearts} max={team.maxHearts} size={20} />
       <p className="text-sm text-parchment/70">

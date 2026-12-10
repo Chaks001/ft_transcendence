@@ -29,7 +29,7 @@ import {
 } from '@quiz/shared';
 import type { Question, QuestionDeck } from './questions';
 
-export interface RunPlayer {
+interface RunPlayer {
   id: string;
   name: string;
   hero: HeroId;
@@ -115,7 +115,7 @@ export class Run {
     if (!Number.isInteger(choice) || choice < 0 || choice >= CHOICES_PER_QUESTION) return 'Réponse invalide.';
     player.vote = choice;
     this.changed = true;
-    this.endEarlyIfAllVoted(now, (p) => p.vote !== null);
+    this.endEarlyIfAllVoted(now);
     return null;
   }
 
@@ -125,7 +125,7 @@ export class Run {
     if (this.phase !== 'angel') return "L'ange est déjà reparti.";
     player.angelVote = gift;
     this.changed = true;
-    this.endEarlyIfAllVoted(now, (p) => p.angelVote !== null);
+    this.endEarlyIfAllVoted(now);
     return null;
   }
 
@@ -135,8 +135,7 @@ export class Run {
     player.connected = connected;
     this.changed = true;
     // Les joueurs encore là ont peut-être tous voté : inutile d'attendre l'absent.
-    if (this.phase === 'question') this.endEarlyIfAllVoted(now, (p) => p.vote !== null);
-    if (this.phase === 'angel') this.endEarlyIfAllVoted(now, (p) => p.angelVote !== null);
+    this.endEarlyIfAllVoted(now);
   }
 
   /** Un joueur quitte la partie pour de bon. Un groupe vide a perdu. */
@@ -144,18 +143,30 @@ export class Run {
     if (!this.players.delete(playerId)) return;
     this.changed = true;
     if (this.players.size === 0 && !this.finished) this.setPhase('lost', now);
+    else this.endEarlyIfAllVoted(now);
   }
 
   /** Fin forcée (course : l'autre groupe a gagné, ou il a perdu tous ses joueurs). */
   forceEnd(won: boolean, now: number) {
     if (this.finished) return;
-    if (won) for (const p of this.players.values()) p.xp += XP_VICTORY;
-    this.setPhase(won ? 'won' : 'lost', now);
+    if (won) this.win(now);
+    else this.setPhase('lost', now);
   }
 
-  private endEarlyIfAllVoted(now: number, hasVoted: (p: RunPlayer) => boolean) {
+  /** A voté pendant le vote en cours (question ou ange). */
+  private hasVoted(p: RunPlayer): boolean {
+    if (this.phase === 'question') return p.vote !== null;
+    return this.phase === 'angel' && p.angelVote !== null;
+  }
+
+  private endEarlyIfAllVoted(now: number) {
     const present = [...this.players.values()].filter((p) => p.connected);
-    if (present.length > 0 && present.every(hasVoted)) this.phaseEnd = Math.min(this.phaseEnd, now + ALL_VOTED_MS);
+    if (present.length > 0 && present.every((p) => this.hasVoted(p))) this.phaseEnd = Math.min(this.phaseEnd, now + ALL_VOTED_MS);
+  }
+
+  private win(now: number) {
+    for (const p of this.players.values()) p.xp += XP_VICTORY;
+    this.setPhase('won', now);
   }
 
   // ---------- Temps ----------
@@ -191,10 +202,8 @@ export class Run {
       case 'reveal':
         if (this.hearts <= 0) this.setPhase('lost', at);
         else if (this.monster && this.monster.hearts > 0) this.askQuestion(at);
-        else if (MONSTERS[this.monster!.id].rank === 'final') {
-          for (const p of this.players.values()) p.xp += XP_VICTORY;
-          this.setPhase('won', at);
-        } else this.nextStep(at);
+        else if (MONSTERS[this.monster!.id].rank === 'final') this.win(at);
+        else this.nextStep(at);
         break;
       case 'angel':
         this.resolveAngel(at);
@@ -285,7 +294,6 @@ export class Run {
   /** `own` : le joueur fait partie de ce groupe (il voit la question et les votes). */
   view(now: number, own: boolean): TeamView {
     const { question, reveal, monster } = this;
-    const showVotes = (phase: Phase) => this.phase === phase;
     return {
       team: this.team,
       name: TEAM_NAMES[this.team],
@@ -294,7 +302,7 @@ export class Run {
         name: p.name,
         hero: p.hero,
         connected: p.connected,
-        voted: (showVotes('question') && p.vote !== null) || (showVotes('angel') && p.angelVote !== null),
+        voted: this.hasVoted(p),
         xp: p.xp,
       })),
       hearts: this.hearts,
@@ -314,7 +322,6 @@ export class Run {
       angelVotes: own && this.phase === 'angelReveal' ? this.angelVotes : null,
       angelGift: this.phase === 'angelReveal' ? this.angelGift : null,
       correctAnswers: this.correctAnswers,
-      questionsAsked: this.questionNumber,
     };
   }
 }

@@ -1,5 +1,5 @@
 // Test de bout en bout par le réseau : salon, réglages, course à deux groupes, votes, reconnexion, fin de partie.
-// Lancement : serveur démarré, puis `SERVER_URL=http://localhost:3000 node tests/e2e.cjs`.
+// Lancement : serveur démarré, puis `npm run test:e2e` (autre adresse : variable SERVER_URL).
 
 const { check, connect, finish, until, wait } = require('./helpers.cjs');
 

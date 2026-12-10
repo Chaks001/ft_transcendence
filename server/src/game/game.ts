@@ -82,6 +82,11 @@ export class Game {
     for (const run of this.runs) run.tick(now);
     this.checkRace(now);
     if (!this.result && this.runs.every((run) => run.done)) this.result = this.makeResult(now);
+    return this.takeChanged();
+  }
+
+  /** Vrai si un groupe a changé depuis le dernier envoi ; à appeler à chaque envoi aux joueurs. */
+  takeChanged(): boolean {
     const changed = this.runs.some((run) => run.changed);
     for (const run of this.runs) run.changed = false;
     return changed;
@@ -106,7 +111,6 @@ export class Game {
         won: run.phase === 'won',
         step: run.step,
         pathLength: run.path.length,
-        hearts: run.hearts,
       })),
       players: this.runs.flatMap((run) =>
         [...run.players.values()].map((p) => ({ id: p.id, name: p.name, hero: p.hero, team: run.team, xp: p.xp, correct: p.correct, answered: p.answered })),
@@ -121,7 +125,7 @@ export class Game {
     const player = own.players.get(playerId)!;
     return {
       mode: this.settings.mode,
-      you: { id: playerId, team: own.team, vote: player.vote, angelVote: player.angelVote },
+      you: { id: playerId, vote: player.vote, angelVote: player.angelVote },
       teams: [own, ...this.runs.filter((run) => run !== own)].map((run) => run.view(now, run === own)),
     };
   }

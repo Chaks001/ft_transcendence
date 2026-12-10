@@ -5,7 +5,7 @@ import rawQuestions from '../quiz/questions.json';
 import { shuffle, type Random } from './random';
 
 /** Une question telle qu'elle est écrite dans questions.json. */
-export interface QuestionEntry {
+interface QuestionEntry {
   category: CategoryId;
   difficulty: Difficulty;
   question: string;
@@ -26,7 +26,7 @@ const CATEGORY_IDS: readonly string[] = CATEGORIES.map((c) => c.id);
 const DIFFICULTY_IDS: readonly string[] = DIFFICULTIES.map((d) => d.id);
 
 /** Vérifie le fichier au démarrage : une faute de frappe dans questions.json se voit tout de suite. */
-export function checkQuestions(entries: unknown): QuestionEntry[] {
+function checkQuestions(entries: unknown): QuestionEntry[] {
   if (!Array.isArray(entries)) throw new Error('questions.json doit contenir un tableau.');
   entries.forEach((entry: Partial<QuestionEntry>, index) => {
     const where = `questions.json, question ${index + 1}`;
@@ -54,6 +54,8 @@ const DIFFICULTY_ORDER: Record<Difficulty, Difficulty[]> = {
  */
 export class QuestionDeck {
   private readonly order: QuestionEntry[];
+  /** Taille de la pioche (un tour complet). */
+  private readonly firstRound: number;
   /** Questions déjà tirées, réponses mélangées une fois pour toutes. */
   private readonly drawn: Question[] = [];
 
@@ -61,16 +63,12 @@ export class QuestionDeck {
     categories: CategoryId[],
     difficulty: Difficulty,
     private readonly random: Random,
-    bank: QuestionEntry[] = QUESTION_BANK,
   ) {
-    const chosen = bank.filter((q) => categories.includes(q.category));
-    const pool = chosen.length > 0 ? chosen : bank;
+    // Le salon garantit au moins un thème, et chaque thème a des questions de chaque difficulté.
+    const pool = QUESTION_BANK.filter((q) => categories.includes(q.category));
     this.order = DIFFICULTY_ORDER[difficulty].flatMap((level) => shuffle(pool.filter((q) => q.difficulty === level), random));
     this.firstRound = this.order.length;
   }
-
-  /** Taille de la pioche (un tour complet). */
-  private readonly firstRound: number;
 
   /** La question numéro `index` de la partie (les deux groupes d'une course reçoivent les mêmes). */
   get(index: number): Question {

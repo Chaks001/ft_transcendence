@@ -39,7 +39,7 @@ export class LobbiesService {
   // ---------- Connexions ----------
 
   /** Associe une connexion à sa session, nouvelle ou retrouvée grâce au jeton. */
-  connect(socket: GameSocket, token: string): Session {
+  connect(socket: GameSocket, token: string) {
     let session = this.sessions.get(token);
     if (!session) {
       session = { token, playerId: randomUUID(), socket: null, lobby: null };
@@ -49,7 +49,7 @@ export class LobbiesService {
     // connexion AVANT : sinon, la fermeture serait prise pour un départ du joueur.
     const previous = session.socket;
     session.socket = socket;
-    // Rempli dès maintenant : l'envoi de la partie, plus bas, en a besoin.
+    // Rempli dès maintenant : l'envoi de la partie, plus bas, en a besoin (et la passerelle ensuite).
     socket.data.session = session;
     previous?.disconnect(true);
     clearTimeout(session.leaveTimer);
@@ -58,14 +58,13 @@ export class LobbiesService {
     const { lobby, playerId } = session;
     if (!lobby) {
       socket.emit('lobby:state', null);
-      return session;
+      return;
     }
     lobby.players.get(session)!.connected = true;
     lobby.game?.setConnected(playerId, true, Date.now());
     this.broadcastState(lobby);
     if (lobby.game) this.sendGame(lobby);
     if (lobby.lastResult?.players.some((p) => p.id === playerId)) socket.emit('game:over', lobby.lastResult);
-    return session;
   }
 
   /** Le joueur garde sa place un moment, le temps de revenir. */
@@ -214,23 +213,23 @@ export class LobbiesService {
       }
     }, TICK_MS);
     this.broadcastState(lobby);
-    game.tick(Date.now());
     this.sendGame(lobby);
     this.logger.log(`Partie lancée dans ${lobby.code} (${lobby.players.size} joueur(s), ${lobby.settings.mode})`);
   }
 
   vote(session: Session, choice: number) {
-    const game = session.lobby?.game;
-    if (!game) throw new GameError('La partie est terminée.');
-    const error = game.vote(session.playerId, choice, Date.now());
-    if (error) throw new GameError(error);
-    this.sendGame(session.lobby!);
+    this.play(session, (game, now) => game.vote(session.playerId, choice, now));
   }
 
   angelVote(session: Session, gift: AngelGift) {
+    this.play(session, (game, now) => game.angelVote(session.playerId, gift, now));
+  }
+
+  /** Action d'un joueur pendant la partie : refusée avec son message d'erreur, ou envoyée à tous aussitôt. */
+  private play(session: Session, act: (game: Game, now: number) => string | null) {
     const game = session.lobby?.game;
     if (!game) throw new GameError('La partie est terminée.');
-    const error = game.angelVote(session.playerId, gift, Date.now());
+    const error = act(game, Date.now());
     if (error) throw new GameError(error);
     this.sendGame(session.lobby!);
   }
@@ -250,6 +249,7 @@ export class LobbiesService {
   private sendGame(lobby: Lobby) {
     const { game } = lobby;
     if (!game) return;
+    game.takeChanged(); // Déjà envoyé : le prochain tour de boucle n'a pas à le renvoyer.
     const now = Date.now();
     for (const socket of socketsOf(lobby)) {
       const view = game.viewFor(socket.data.session.playerId, now);

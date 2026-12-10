@@ -123,13 +123,12 @@ export interface TeamView {
   angelVotes: Record<string, AngelGift | null> | null;
   angelGift: AngelGift | null;
   correctAnswers: number;
-  questionsAsked: number;
 }
 
 /** L'état de la partie vu par un joueur, envoyé à chaque changement. */
 export interface GameView {
   mode: Mode;
-  you: { id: string; team: TeamId; vote: number | null; angelVote: AngelGift | null };
+  you: { id: string; vote: number | null; angelVote: AngelGift | null };
   /** Le groupe du joueur d'abord, puis le groupe adverse en mode course. */
   teams: TeamView[];
 }
@@ -138,7 +137,7 @@ export interface GameResult {
   mode: Mode;
   /** Groupe gagnant. En aventure : 0 si le boss final est vaincu, sinon null. */
   winner: TeamId | null;
-  teams: { team: TeamId; name: string; won: boolean; step: number; pathLength: number; hearts: number }[];
+  teams: { team: TeamId; name: string; won: boolean; step: number; pathLength: number }[];
   players: { id: string; name: string; hero: HeroId; team: TeamId; xp: number; correct: number; answered: number }[];
   durationMs: number;
 }

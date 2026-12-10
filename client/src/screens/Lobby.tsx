@@ -54,7 +54,7 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
 
       {/* Les groupes */}
       <div className={`grid gap-5 ${race ? 'lg:grid-cols-2' : ''}`}>
-        {(race ? ([0, 1] as TeamId[]) : ([0] as TeamId[])).map((team) => (
+        {((race ? [0, 1] : [0]) as TeamId[]).map((team) => (
           <TeamBox
             key={team}
             title={race ? TEAM_NAMES[team] : 'Le groupe'}
@@ -83,7 +83,7 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
                   onClick={() => !chosen && void send((ack) => socket.emit('lobby:setHero', hero, ack))}
                   className={`flex flex-col items-center gap-2 border-[3px] border-ink px-2 pt-3 pb-2 shadow-[0_4px_0_var(--color-ink)] transition-colors ${chosen ? 'bg-gold-500/30 ring-4 ring-gold-400' : 'bg-stone-900 hover:bg-stone-700'}`}
                 >
-                  <Sprite id={hero} anim={chosen ? 'idle' : 'idle'} height={76} />
+                  <Sprite id={hero} height={76} />
                   <span className="font-semibold">{HERO_NAMES[hero]}</span>
                 </button>
               );

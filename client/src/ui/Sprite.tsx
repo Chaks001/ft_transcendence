@@ -1,30 +1,26 @@
 import type { CSSProperties } from 'react';
 import characters from '../game/art/characters.json';
-
-export type CharacterId = keyof typeof characters;
-type AnimName = 'idle' | 'run' | 'attack' | 'hit' | 'death';
+import type { CharacterId } from '../game/art/characters';
 
 /**
- * Personnage animé en CSS (hors du jeu : menus, salon, résultats), découpé dans sa feuille d'animation.
+ * Personnage au repos, animé en CSS (hors du jeu : menus, salon, résultats), découpé dans sa feuille d'animation.
  * `height` : hauteur visible du personnage en pixels écran.
  */
 export default function Sprite({
   id,
-  anim = 'idle',
   height,
   flip = false,
   className = '',
   style,
 }: {
   id: CharacterId;
-  anim?: AnimName;
   height: number;
   flip?: boolean;
   className?: string;
   style?: CSSProperties;
 }) {
   const info = characters[id];
-  const sheet = (info.anims as Record<string, { frames: number; fps: number }>)[anim] ?? info.anims.idle;
+  const sheet = info.anims.idle;
   // Échelle pour que la partie visible du personnage fasse `height` pixels.
   const scale = (height / info.height) * info.scale;
   const width = info.frameWidth * scale;
@@ -44,7 +40,7 @@ export default function Sprite({
             // Les pieds du personnage tombent en bas de la boîte, au milieu.
             left: `calc(50% - ${info.originX * width}px)`,
             top: height - info.originY * frameHeight,
-            backgroundImage: `url(/assets/characters/${id}/${anim}.png)`,
+            backgroundImage: `url(/assets/characters/${id}/idle.png)`,
             backgroundSize: `${sheet.frames * width}px ${frameHeight}px`,
             backgroundRepeat: 'no-repeat',
             imageRendering: 'pixelated',

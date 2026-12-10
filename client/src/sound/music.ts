@@ -2,7 +2,7 @@
 // Morceaux CC0, voir CREDITS.md. Elle passe par le volume général : « Son coupé » la coupe aussi.
 
 import { readStored, writeStored } from '../storage';
-import { audio, fade, onFirstGesture } from './context';
+import { audio, fade, loadBuffer, onFirstGesture } from './context';
 
 const TRACKS = {
   menu: { file: 'menu.ogg', loop: true },
@@ -28,23 +28,6 @@ let wanted: Track | null = null;
 let playing: Playing | null = null;
 let musicBus: GainNode | null = null;
 let waitingForGesture = false;
-const loaded = new Map<Track, Promise<AudioBuffer | null>>();
-
-function load(track: Track, context: AudioContext): Promise<AudioBuffer | null> {
-  let buffer = loaded.get(track);
-  if (!buffer) {
-    buffer = fetch(`/assets/music/${TRACKS[track].file}`)
-      .then((response) => response.arrayBuffer())
-      .then((data) => context.decodeAudioData(data))
-      .catch(() => {
-        loaded.delete(track); // On réessaiera au prochain changement.
-        return null;
-      });
-    loaded.set(track, buffer);
-  }
-  return buffer;
-}
-
 /** Choisit la musique à jouer (null : silence). Ne fait rien si c'est déjà celle-là. */
 export function setMusic(track: Track | null) {
   if (track === wanted) return;
@@ -82,7 +65,7 @@ function update() {
   const track = wanted;
   if (!track) return;
   const bus = musicBus;
-  void load(track, context).then((buffer) => {
+  void loadBuffer(`/assets/music/${TRACKS[track].file}`, context).then((buffer) => {
     // Le joueur a pu changer d'écran pendant le chargement.
     if (!buffer || wanted !== track || playing) return;
     const source = new AudioBufferSourceNode(context, { buffer, loop: TRACKS[track].loop });

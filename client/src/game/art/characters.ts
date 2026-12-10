@@ -6,14 +6,14 @@ import Phaser from 'phaser';
 import data from './characters.json';
 
 export type CharacterId = keyof typeof data;
-export type AnimName = 'idle' | 'run' | 'attack' | 'hit' | 'death';
+type AnimName = 'idle' | 'run' | 'attack' | 'hit' | 'death';
 
 interface AnimInfo {
   frames: number;
   fps: number;
   loop: boolean;
 }
-export interface CharacterInfo {
+interface CharacterInfo {
   frameWidth: number;
   frameHeight: number;
   /** Position des pieds dans une image, en fraction de sa largeur et de sa hauteur. */
@@ -28,16 +28,16 @@ export interface CharacterInfo {
   anims: Partial<Record<AnimName, AnimInfo>>;
 }
 
-export const CHARACTERS = data as Record<CharacterId, CharacterInfo>;
+const CHARACTERS = data as Record<CharacterId, CharacterInfo>;
 
-const textureKey = (id: CharacterId, anim: AnimName) => `${id}-${anim}`;
-export const animKey = textureKey;
+/** Même nom pour la feuille d'animation et l'animation Phaser. */
+const animKey = (id: CharacterId, anim: AnimName) => `${id}-${anim}`;
 
 /** À appeler dans `preload` : charge toutes les feuilles d'animation. */
 export function preloadCharacters(scene: Phaser.Scene) {
   for (const [id, info] of Object.entries(CHARACTERS) as [CharacterId, CharacterInfo][]) {
     for (const anim of Object.keys(info.anims) as AnimName[]) {
-      scene.load.spritesheet(textureKey(id, anim), `/assets/characters/${id}/${anim}.png`, {
+      scene.load.spritesheet(animKey(id, anim), `/assets/characters/${id}/${anim}.png`, {
         frameWidth: info.frameWidth,
         frameHeight: info.frameHeight,
       });
@@ -53,7 +53,7 @@ export function createCharacterAnims(scene: Phaser.Scene) {
       if (scene.anims.exists(key)) continue;
       scene.anims.create({
         key,
-        frames: scene.anims.generateFrameNumbers(textureKey(id, anim), { start: 0, end: frames - 1 }),
+        frames: scene.anims.generateFrameNumbers(animKey(id, anim), { start: 0, end: frames - 1 }),
         frameRate: fps,
         repeat: loop ? -1 : 0,
       });
@@ -73,7 +73,7 @@ export class Character extends Phaser.GameObjects.Sprite {
     facingLeft = false,
   ) {
     const info = CHARACTERS[characterId];
-    super(scene, x, y - info.lift, textureKey(characterId, 'idle'));
+    super(scene, x, y - info.lift, animKey(characterId, 'idle'));
     this.info = info;
     this.setOrigin(info.originX, info.originY);
     this.setScale(info.scale);

@@ -1,6 +1,9 @@
 node_modules/
 dist/
 
+# Image produite par tools/lineup.py
+apercu.png
+
 # Secrets
 .env
 

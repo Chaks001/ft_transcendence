@@ -25,7 +25,6 @@
   --color-blood-700: #6e1a17;
   --color-emerald-400: #5fd38a;
   --color-emerald-600: #2e8a52;
-  --color-sky-400: #6fb6ff;
 }
 
 /* Panneau de pierre : bordure en marches de pixels (sans arrondi), liseré doré. */
@@ -51,15 +50,6 @@
   line-height: 0.95;
 }
 
-/* Contour sombre pour un texte posé sur le jeu. */
-@utility text-outline {
-  text-shadow:
-    2px 0 0 var(--color-ink),
-    -2px 0 0 var(--color-ink),
-    0 2px 0 var(--color-ink),
-    0 -2px 0 var(--color-ink);
-}
-
 /* Images en pixel art : pas de lissage quand on les agrandit. */
 @utility pixelated {
   image-rendering: pixelated;
@@ -80,19 +70,10 @@ body {
   image-rendering: pixelated;
 }
 
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-
 @keyframes pop-in {
   from { transform: scale(0.6); opacity: 0; }
   70% { transform: scale(1.08); opacity: 1; }
   to { transform: scale(1); }
-}
-
-@keyframes fade-in {
-  from { opacity: 0; }
 }
 
 @keyframes shake {
@@ -101,17 +82,11 @@ body {
   75% { transform: translateX(4px); }
 }
 
-@keyframes flicker {
-  0%, 100% { opacity: 1; }
-  45% { opacity: 0.85; }
-  55% { opacity: 0.95; }
-}
-
 @keyframes confetti-fall {
   to { transform: translateY(110vh) rotate(720deg); }
 }
 
-/* Sprite animé d'un portrait de héros (feuille horizontale). */
+/* Personnage animé hors du jeu (ui/Sprite.tsx) : défile sa feuille horizontale. */
 @keyframes sprite-play {
   to { background-position-x: var(--sprite-end); }
 }

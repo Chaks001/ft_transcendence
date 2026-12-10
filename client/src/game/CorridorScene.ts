@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { type MonsterView, type TeamPlayerView, type TeamView } from '@quiz/shared';
 import { getState, subscribe } from '../net/store';
 import { playAngel, playBadAnswer, playGoodAnswer, playHurt, playMonsterDeath, playSlash } from '../sound';
-import { Character, createCharacterAnims, preloadCharacters, type CharacterId } from './art/characters';
+import { Character, createCharacterAnims, preloadCharacters } from './art/characters';
 import { createTextures } from './art/textures';
 
 export const WIDTH = 960;
@@ -44,7 +44,7 @@ export class CorridorScene extends Phaser.Scene {
   private far!: Phaser.GameObjects.TileSprite;
   private wall!: Phaser.GameObjects.TileSprite;
   private floor!: Phaser.GameObjects.TileSprite;
-  private torches: { x: number; parts: Phaser.GameObjects.GameObject[]; glow: Phaser.GameObjects.Image; flame: Phaser.GameObjects.Particles.ParticleEmitter }[] = [];
+  private torches: { x: number; sconce: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; flame: Phaser.GameObjects.Particles.ParticleEmitter }[] = [];
   private columns: { x: number; image: Phaser.GameObjects.Image }[] = [];
   private chains: { x: number; image: Phaser.GameObjects.TileSprite }[] = [];
 
@@ -54,11 +54,9 @@ export class CorridorScene extends Phaser.Scene {
   private walkTween: Phaser.Tweens.Tween | null = null;
   private flash!: Phaser.GameObjects.Rectangle;
 
+  private lastView: TeamView | undefined;
   private lastBeat = -1;
-  /** Vrai à la fin de `create` : la scène peut suivre l'état. */
-  private ready = false;
   private lastStep = -1;
-  private unsubscribe: (() => void) | null = null;
 
   /**
    * `team` : groupe affiché. `primary` : vrai pour le groupe du joueur (les sons ne sont joués que pour lui).
@@ -86,14 +84,9 @@ export class CorridorScene extends Phaser.Scene {
     this.flash = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0xff2020, 0).setOrigin(0).setDepth(900);
     this.add.image(0, 0, 'vignette').setOrigin(0).setDisplaySize(WIDTH, HEIGHT).setDepth(950);
 
-    this.ready = true;
-    this.unsubscribe = subscribe(() => this.sync());
-    const stop = () => {
-      this.ready = false;
-      this.unsubscribe?.();
-    };
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, stop);
-    this.events.once(Phaser.Scenes.Events.DESTROY, stop);
+    const unsubscribe = subscribe(() => this.sync());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
+    this.events.once(Phaser.Scenes.Events.DESTROY, unsubscribe);
     this.sync();
   }
 
@@ -130,7 +123,7 @@ export class CorridorScene extends Phaser.Scene {
         blendMode: Phaser.BlendModes.ADD,
       });
       this.tweens.add({ targets: glow, alpha: 0.4, scale: 2.9, duration: 120 + Math.random() * 160, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-      this.torches.push({ x, parts: [sconce], glow, flame });
+      this.torches.push({ x, sconce, glow, flame });
     }
 
     // Colonnes posées devant le mur.
@@ -156,8 +149,7 @@ export class CorridorScene extends Phaser.Scene {
     // Premier plan : chaînes qui pendent de la voûte et passent devant tout.
     for (let x = 90; x < WIDTH + CHAIN_SPACING; x += CHAIN_SPACING) {
       const length = 30 + ((x * 7) % 70);
-      const image = this.add.tileSprite(x, 0, 6, length, 'chain').setOrigin(0.5, 0).setTileScale(1).setScale(3, 1).setDepth(850).setTint(0x8a8296);
-      image.setDisplaySize(18, length * 3);
+      const image = this.add.tileSprite(x, 0, 6, length, 'chain').setOrigin(0.5, 0).setScale(3).setDepth(850).setTint(0x8a8296);
       this.chains.push({ x, image });
     }
     this.placeDecor();
@@ -177,7 +169,7 @@ export class CorridorScene extends Phaser.Scene {
     for (const t of this.torches) {
       const x = wrap(t.x, SPEED.wall, TORCH_SPACING, this.torches.length);
       t.glow.setPosition(x, torchY);
-      (t.parts[0] as Phaser.GameObjects.Image).setPosition(x, torchY + 18);
+      t.sconce.setPosition(x, torchY + 18);
       t.flame.setPosition(x, torchY);
     }
     for (const c of this.columns) c.image.x = wrap(c.x, SPEED.floor, COLUMN_SPACING, this.columns.length);
@@ -188,7 +180,9 @@ export class CorridorScene extends Phaser.Scene {
 
   private sync() {
     const view = this.view();
-    if (!view || !this.ready) return;
+    // Le store change aussi pour d'autres raisons (ping, autre groupe) : rien à faire si ce groupe n'a pas bougé.
+    if (!view || view === this.lastView) return;
+    this.lastView = view;
     this.syncHeroes(view);
     this.updateBubbles(view);
     if (view.beat === this.lastBeat) {
@@ -214,7 +208,7 @@ export class CorridorScene extends Phaser.Scene {
     view.players.forEach((player, index) => {
       let hero = this.heroes.get(player.id);
       if (!hero) {
-        const sprite = new Character(this, player.hero as CharacterId, 0, 0);
+        const sprite = new Character(this, player.hero, 0, 0);
         const label = this.add
           .text(0, 0, player.name, { fontFamily: '"Pixelify Sans"', fontSize: '15px', color: player.id === you ? '#f5c95b' : '#ecdcb4', stroke: '#120e16', strokeThickness: 4 })
           .setOrigin(0.5, 1)
@@ -233,7 +227,7 @@ export class CorridorScene extends Phaser.Scene {
       const y = FLOOR_Y - (index % 2) * 18 - hero.sprite.info.lift;
       hero.homeX = x;
       hero.homeY = y;
-      // Pas pendant un bond vers le monstre : le héros reviendra seul à sa place.
+      // Pas pendant un bond vers le monstre : le héros revient lui-même à `homeX` à la fin du bond.
       if (!this.tweens.isTweening(hero.sprite)) hero.sprite.setPosition(x, y);
       hero.sprite.setDepth(y);
       hero.sprite.setAlpha(player.connected ? 1 : 0.45);
@@ -254,8 +248,10 @@ export class CorridorScene extends Phaser.Scene {
     const voting = view.phase === 'question' || view.phase === 'angel';
     for (const hero of this.heroes.values()) {
       hero.bubble.setVisible(voting);
-      if (!voting) continue;
-      hero.bubble.setText(hero.player.voted ? '✔' : '…');
+      const text = hero.player.voted ? '✔' : '…';
+      // Changer la couleur redessine le texte : seulement quand le vote change.
+      if (!voting || hero.bubble.text === text) continue;
+      hero.bubble.setText(text);
       hero.bubble.setBackgroundColor(hero.player.voted ? '#5fd38a' : '#ecdcb4');
     }
   }
@@ -343,7 +339,6 @@ export class CorridorScene extends Phaser.Scene {
           this.angel.sprite.x -= moved;
           this.angel.glow.x = this.angel.rays.x = this.angel.sprite.x;
         }
-        this.layoutMonsterUi();
       },
       onComplete: () => {
         this.distance = target;
@@ -351,7 +346,6 @@ export class CorridorScene extends Phaser.Scene {
         this.heroesLoop('idle');
         if (this.monster) this.monster.sprite.x = this.monster.restX;
         if (this.angel) this.angel.sprite.x = this.angel.glow.x = this.angel.rays.x = this.angel.restX;
-        this.layoutMonsterUi();
       },
     });
   }
@@ -389,9 +383,9 @@ export class CorridorScene extends Phaser.Scene {
     const hearts = Array.from({ length: view.monster.maxHearts }, () => this.add.image(0, 0, 'heart-full').setScale(2).setDepth(720));
     this.monster = { view: view.monster, sprite, hearts, name, restX };
     this.updateMonsterHearts(view);
-    this.layoutMonsterUi();
   }
 
+  /** Cœurs et nom au-dessus du monstre (appelé à chaque image). */
   private layoutMonsterUi() {
     if (!this.monster) return;
     const { sprite, hearts, name } = this.monster;
@@ -448,9 +442,8 @@ export class CorridorScene extends Phaser.Scene {
       // Les héros frappent l'un après l'autre, puis le monstre encaisse.
       heroes.forEach((hero, i) => {
         // Chaque héros bondit vers le monstre, frappe, puis revient à sa place.
-        const home = hero.sprite.x;
         const reach = monster.restX - 120 - i * 26;
-        this.lunge(hero.sprite, reach, home, 200 + i * 110, false);
+        this.lunge(hero.sprite, reach, () => hero.homeX, 200 + i * 110, false);
         if (this.primary) playSlash(0.45 + i * 0.11);
       });
       this.time.delayedCall(700, () => {
@@ -469,8 +462,7 @@ export class CorridorScene extends Phaser.Scene {
       });
     } else {
       // Le monstre bondit, frappe, et les héros encaissent.
-      const home = monster.restX;
-      this.lunge(monster.sprite, 560, home, 200, true);
+      this.lunge(monster.sprite, 560, () => monster.restX, 200, true);
       this.time.delayedCall(750, () => {
         if (this.primary) playHurt();
         for (const hero of heroes) {
@@ -487,10 +479,11 @@ export class CorridorScene extends Phaser.Scene {
   }
 
   /**
-   * Bond vers l'adversaire, attaque, puis retour à sa place (de dos). `facingLeft` : sens du personnage au repos.
+   * Bond vers l'adversaire, attaque, puis retour à sa place (de dos). `home` est lu au retour : la place
+   * a pu changer pendant le bond (un joueur parti). `facingLeft` : sens du personnage au repos.
    * Des tweens simples enchaînés à la main : plus fiables qu'une chaîne de tweens quand l'un d'eux ne bouge pas.
    */
-  private lunge(sprite: Character, reach: number, home: number, delay: number, facingLeft: boolean) {
+  private lunge(sprite: Character, reach: number, home: () => number, delay: number, facingLeft: boolean) {
     this.tweens.add({
       targets: sprite,
       x: reach,
@@ -506,7 +499,7 @@ export class CorridorScene extends Phaser.Scene {
           sprite.playLoop('run');
           this.tweens.add({
             targets: sprite,
-            x: home,
+            x: home(),
             duration: 380,
             ease: 'Quad.inOut',
             onComplete: () => {
@@ -580,6 +573,7 @@ export class CorridorScene extends Phaser.Scene {
       duration: 2500,
     });
     burst.setDepth(870);
+    this.time.delayedCall(5000, () => burst.destroy());
   }
 
   private playDefeat(first: boolean) {
@@ -588,4 +582,3 @@ export class CorridorScene extends Phaser.Scene {
     this.flash.setFillStyle(0x200000);
   }
 }
-
