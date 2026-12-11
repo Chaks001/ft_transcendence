@@ -5,6 +5,7 @@ import {
   ALL_VOTED_MS,
   ANGEL_MS,
   ANGEL_REVEAL_MS,
+  DAMAGE,
   END_MS,
   MONSTERS,
   MONSTER_HEARTS,
@@ -77,7 +78,7 @@ export class Run {
   private phaseStart: number;
   private phaseEnd: number;
   private beat = 0;
-  monster: { id: MonsterId; hearts: number; maxHearts: number } | null = null;
+  monster: { id: MonsterId; count: number; hearts: number; maxHearts: number } | null = null;
   private question: Question | null = null;
   private questionNumber = 0;
   private reveal: RevealView | null = null;
@@ -202,7 +203,7 @@ export class Run {
       case 'reveal':
         if (this.hearts <= 0) this.setPhase('lost', at);
         else if (this.monster && this.monster.hearts > 0) this.askQuestion(at);
-        else if (MONSTERS[this.monster!.id].rank === 'final') this.win(at);
+        else if (this.step === this.path.length - 1) this.win(at);
         else this.nextStep(at);
         break;
       case 'angel':
@@ -229,8 +230,8 @@ export class Run {
     this.question = null;
     this.reveal = null;
     if (step.kind === 'monster') {
-      const maxHearts = MONSTER_HEARTS[step.rank];
-      this.monster = { id: step.monster, hearts: maxHearts, maxHearts };
+      const maxHearts = MONSTER_HEARTS[step.rank] * step.count;
+      this.monster = { id: step.monster, count: step.count, hearts: maxHearts, maxHearts };
     } else this.monster = null;
     this.setPhase('walk', now);
   }
@@ -242,12 +243,27 @@ export class Run {
     this.setPhase('question', now);
   }
 
+  /**
+   * Règle des dégâts. Le groupe a juste (majorité) : 1 coup, 2 si tout le monde avait juste.
+   * Le groupe a faux (ou égalité) : 1 coup, 2 si personne n'avait juste ; un boss frappe toujours 2.
+   * Seul, on compte comme une majorité : jamais de coup double.
+   */
+  private damage(outcome: 'hit' | 'hurt', right: number, present: number): number {
+    const together = present >= 2;
+    if (outcome === 'hit') return together && right === present ? DAMAGE.unanimous : DAMAGE.normal;
+    if (MONSTERS[this.monster!.id].rank !== 'minion') return DAMAGE.boss;
+    return together && right === 0 ? DAMAGE.unanimous : DAMAGE.normal;
+  }
+
   private resolveQuestion(now: number) {
     const question = this.question!;
     const monster = this.monster!;
     const players = [...this.players.values()];
     const teamAnswer = majority(players.map((p) => p.vote));
     const outcome = teamAnswer === question.correct ? 'hit' : 'hurt';
+    // Un joueur coupé ne compte pas pour savoir si « tout le groupe » était d'accord.
+    const present = players.filter((p) => p.connected);
+    const damage = this.damage(outcome, present.filter((p) => p.vote === question.correct).length, present.length);
 
     for (const p of players) {
       if (p.vote === null) continue;
@@ -260,16 +276,17 @@ export class Run {
     let killed = false;
     if (outcome === 'hit') {
       this.correctAnswers++;
-      monster.hearts--;
+      monster.hearts = Math.max(0, monster.hearts - damage);
       killed = monster.hearts === 0;
       if (killed) for (const p of players) p.xp += XP_PER_MONSTER_HEART * monster.maxHearts;
     } else {
-      this.hearts--;
+      this.hearts = Math.max(0, this.hearts - damage);
     }
     this.reveal = {
       correct: question.correct,
       teamAnswer,
       outcome,
+      damage,
       killed,
       votes: Object.fromEntries(players.map((p) => [p.id, p.vote])),
     };
@@ -313,7 +330,14 @@ export class Run {
       phaseRemainingMs: Math.max(0, this.phaseEnd - now),
       phaseDurationMs: this.phaseEnd - this.phaseStart,
       beat: this.beat,
-      monster: monster && { id: monster.id, name: MONSTERS[monster.id].name, rank: MONSTERS[monster.id].rank, hearts: monster.hearts, maxHearts: monster.maxHearts },
+      monster: monster && {
+        id: monster.id,
+        name: MONSTERS[monster.id].name,
+        rank: MONSTERS[monster.id].rank,
+        count: monster.count,
+        hearts: monster.hearts,
+        maxHearts: monster.maxHearts,
+      },
       question:
         own && question && (this.phase === 'question' || this.phase === 'reveal')
           ? { number: this.questionNumber, category: question.category, difficulty: question.difficulty, text: question.text, choices: question.choices }

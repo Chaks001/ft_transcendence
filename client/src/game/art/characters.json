@@ -514,5 +514,42 @@
         "loop": false
       }
     }
+  },
+  "owl": {
+    "frameWidth": 186,
+    "frameHeight": 170,
+    "originX": 0.457,
+    "originY": 0.7235,
+    "scale": 1.736,
+    "height": 188,
+    "lift": 88,
+    "anims": {
+      "idle": {
+        "frames": 6,
+        "fps": 8,
+        "loop": true
+      }
+    }
+  },
+  "swamp": {
+    "frameWidth": 40,
+    "frameHeight": 50,
+    "originX": 0.525,
+    "originY": 1.0,
+    "scale": 4.276,
+    "height": 162,
+    "lift": 0,
+    "anims": {
+      "idle": {
+        "frames": 4,
+        "fps": 7,
+        "loop": true
+      },
+      "death": {
+        "frames": 6,
+        "fps": 12,
+        "loop": false
+      }
+    }
   }
 }

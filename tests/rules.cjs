@@ -3,7 +3,7 @@
 
 const assert = require('node:assert/strict');
 const { Game, makePath } = require('../server/dist/game/game');
-const { majority } = require('../server/dist/game/run');
+const { Run, majority } = require('../server/dist/game/run');
 const { QuestionDeck, QUESTION_BANK } = require('../server/dist/game/questions');
 const { seededRandom } = require('../server/dist/game/random');
 const shared = require('../shared/dist');
@@ -12,7 +12,7 @@ const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
 const player = (id, team = 0, hero = 'knight') => ({ id, name: id, hero, team, isHost: id === 'a', connected: true });
-const settings = (mode = 'coop') => ({ mode, categories: shared.CATEGORIES.map((c) => c.id), difficulty: 'normal' });
+const settings = (mode = 'coop', length = 'short') => ({ mode, length, categories: shared.CATEGORIES.map((c) => c.id), difficulty: 'normal' });
 
 /** Fait avancer la partie jusqu'à ce que `until` soit vrai (ou échoue au bout de trop d'étapes). */
 function advance(game, clock, until) {
@@ -35,17 +35,80 @@ test('majorité : seule en tête, sinon personne', () => {
   assert.equal(majority([0, 0, 1, 1, 2]), null);
 });
 
-test('le parcours : 3 petits monstres, un boss, le boss final et un ange', () => {
-  for (let seed = 1; seed < 50; seed++) {
-    const path = makePath(seededRandom(seed));
-    assert.equal(path.length, 6);
-    const ranks = path.filter((s) => s.kind === 'monster').map((s) => s.rank);
-    assert.deepEqual(ranks, ['minion', 'minion', 'minion', 'boss', 'final']);
-    const angel = path.findIndex((s) => s.kind === 'angel');
-    assert.ok(angel >= 2 && angel <= 4, `ange à la place ${angel}`);
-    const monsters = path.filter((s) => s.kind === 'monster').map((s) => s.monster);
-    assert.equal(new Set(monsters).size, 5, 'pas deux fois le même monstre');
+test('le parcours : décors dans l\'ordre, un ange par décor, les boss au bout de chaque décor', () => {
+  const expected = { short: [5, ['castle']], medium: [10, ['forest', 'castle']], challenge: [20, ['forest', 'desert', 'castle']] };
+  for (const [length, [fights, biomes]] of Object.entries(expected)) {
+    for (let seed = 1; seed < 40; seed++) {
+      const path = makePath(length, seededRandom(seed));
+      const monsters = path.filter((s) => s.kind === 'monster');
+      assert.equal(monsters.length, fights, `${length} : ${fights} combats`);
+      assert.deepEqual([...new Set(path.map((s) => s.biome))], biomes);
+      for (const biome of biomes) {
+        const leg = path.filter((s) => s.biome === biome);
+        assert.equal(leg.filter((s) => s.kind === 'angel').length, 1, 'un ange par décor');
+        assert.notEqual(leg[0].kind, 'angel', "jamais d'ange avant le premier combat d'un décor");
+        assert.notEqual(leg.at(-1).rank, 'minion', 'un boss garde la fin de chaque décor');
+      }
+      assert.equal(path.at(-1).rank, 'final');
+      monsters.forEach((step, i) => {
+        if (step.rank === 'minion') assert.ok(shared.MONSTERS[step.monster].biomes.includes(step.biome), `${step.monster} dans ${step.biome}`);
+        assert.ok(step.count === 1 || (shared.MONSTERS[step.monster].pack && step.count <= 3), 'groupes de 2 ou 3, seulement pour les monstres qui en forment');
+        if (i > 0 && step.rank === 'minion') assert.notEqual(step.monster, monsters[i - 1].monster, "pas deux fois le même monstre d'affilée");
+      });
+    }
   }
+  assert.equal(makePath('challenge', seededRandom(1)).at(-1).monster, 'xavierNiel');
+  assert.equal(makePath('medium', seededRandom(1)).at(-1).monster, 'archimede');
+});
+
+test('les groupes de monstres sont de plus en plus fréquents', () => {
+  let early = 0;
+  let late = 0;
+  for (let seed = 1; seed < 400; seed++) {
+    const minions = makePath('challenge', seededRandom(seed)).filter((s) => s.rank === 'minion');
+    early += minions.slice(0, 5).filter((s) => s.count > 1).length;
+    late += minions.slice(-6).filter((s) => s.count > 1).length;
+  }
+  assert.ok(late > early * 2, `forêt ${early} groupes, château ${late}`);
+});
+
+test('dégâts selon l\'accord du groupe', () => {
+  const run = new Game(settings(), [player('a')], 0, seededRandom(1)).runs[0];
+  run.monster = { id: 'rat', count: 1, hearts: 1, maxHearts: 1 };
+  assert.equal(run.damage('hit', 3, 3), 2, 'tout le monde juste : coup double');
+  assert.equal(run.damage('hit', 2, 3), 1, 'majorité juste : un coup');
+  assert.equal(run.damage('hurt', 0, 3), 2, 'tout le monde faux : le monstre frappe deux fois');
+  assert.equal(run.damage('hurt', 1, 3), 1, 'majorité fausse, un juste : un seul coup');
+  assert.equal(run.damage('hurt', 1, 2), 1, 'égalité : un coup');
+  assert.equal(run.damage('hit', 1, 1), 1, 'seul : comme une majorité');
+  assert.equal(run.damage('hurt', 0, 1), 1, 'seul : comme une majorité');
+  run.monster = { id: 'castleBoss', count: 1, hearts: 3, maxHearts: 3 };
+  assert.equal(run.damage('hurt', 2, 3), 2, 'un boss frappe toujours 2');
+  assert.equal(run.damage('hurt', 0, 1), 2, 'un boss frappe toujours 2, même seul');
+});
+
+test('un groupe de 3 rats : un rat par cœur, coup double quand tout le monde a juste', () => {
+  const clock = { now: 0 };
+  const path = [{ kind: 'monster', monster: 'rat', rank: 'minion', count: 3, biome: 'castle' }];
+  const deck = new QuestionDeck(['histoire'], 'normal', seededRandom(2));
+  const run = new Run(0, [player('a'), player('b'), player('c')], path, deck, 0);
+  const step = (until) => {
+    for (let i = 0; i < 1000 && !until(); i++) run.tick((clock.now += 100));
+  };
+  step(() => run.phase === 'question');
+  assert.deepEqual(run.view(clock.now, true).monster, { id: 'rat', name: 'Rat géant', rank: 'minion', count: 3, hearts: 3, maxHearts: 3 });
+  const answer = correctOf(run);
+  for (const id of ['a', 'b', 'c']) run.vote(id, answer, clock.now);
+  step(() => run.phase === 'reveal');
+  assert.equal(run.view(clock.now, true).reveal.damage, 2);
+  assert.equal(run.monster.hearts, 1, 'deux rats tombent');
+  step(() => run.phase === 'question');
+  run.vote('a', correctOf(run), clock.now);
+  run.vote('b', correctOf(run), clock.now);
+  step(() => run.phase === 'reveal');
+  assert.equal(run.monster.hearts, 0);
+  step(() => run.finished);
+  assert.equal(run.phase, 'won', 'dernière étape du parcours vaincue : victoire');
 });
 
 test('la banque de questions est valide', () => {
@@ -81,12 +144,15 @@ test('aventure : toujours juste → victoire', () => {
     advance(game, clock, () => run.phase === 'reveal' || run.phase === 'angelReveal');
   }
   assert.equal(game.result.winner, 0);
-  assert.equal(questions, 1 + 1 + 1 + 3 + 5, 'une bonne réponse par cœur de monstre');
+  // Tout le monde a juste : chaque bonne réponse retire 2 cœurs au monstre.
+  const monsterHearts = run.path.filter((s) => s.kind === 'monster').map((s) => shared.MONSTER_HEARTS[s.rank] * s.count);
+  const expected = monsterHearts.reduce((n, h) => n + Math.ceil(h / 2), 0);
+  assert.equal(questions, expected, 'deux cœurs de monstre par bonne réponse unanime');
   assert.equal(run.hearts, 6, "5 cœurs + le cœur bonus de l'ange");
   const a = game.result.players.find((p) => p.id === 'a');
-  assert.equal(a.correct, 11);
-  // 11 bonnes réponses, 11 cœurs de monstres, la victoire.
-  assert.equal(a.xp, 11 * shared.XP_CORRECT + 11 * shared.XP_PER_MONSTER_HEART + shared.XP_VICTORY);
+  assert.equal(a.correct, questions);
+  const totalHearts = monsterHearts.reduce((n, h) => n + h, 0);
+  assert.equal(a.xp, questions * shared.XP_CORRECT + totalHearts * shared.XP_PER_MONSTER_HEART + shared.XP_VICTORY);
 });
 
 test('aventure : égalité ou mauvaise réponse → le monstre frappe, défaite à 0 cœur', () => {
@@ -137,7 +203,7 @@ test("l'ange : soin complet choisi par la majorité", () => {
     for (const id of ['a', 'b', 'c']) game.vote(id, answer, clock.now);
     advance(game, clock, () => run.phase === 'reveal');
   }
-  assert.equal(run.hearts, 4);
+  assert.equal(run.hearts, 3, 'tout le monde faux : 2 cœurs perdus');
   game.angelVote('a', 'heal', clock.now);
   game.angelVote('b', 'heal', clock.now);
   game.angelVote('c', 'heart', clock.now);

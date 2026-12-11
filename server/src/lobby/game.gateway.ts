@@ -74,7 +74,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     return reply(() => {
       const s = settings as Partial<LobbySettings> | null;
       if (!s || !Array.isArray(s.categories) || !s.categories.every((c) => typeof c === 'string')) throw new GameError('Réglages invalides.');
-      this.lobbies.setSettings(data.session, { mode: s.mode!, categories: s.categories, difficulty: s.difficulty! });
+      this.lobbies.setSettings(data.session, { mode: s.mode!, length: s.length!, categories: s.categories, difficulty: s.difficulty! });
     });
   }
 

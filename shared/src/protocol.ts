@@ -2,7 +2,7 @@
 // Les deux côtés importent ce fichier : renommer un message ou changer son contenu ici casse la compilation
 // de l'autre côté, au lieu de provoquer un bug silencieux.
 
-import type { AngelGift, CategoryId, Difficulty, HeroId, Mode, MonsterId, MonsterRank, TeamId } from './rules';
+import type { AngelGift, BiomeId, CategoryId, Difficulty, GameLength, HeroId, Mode, MonsterId, MonsterRank, TeamId } from './rules';
 
 // ---------- Salon ----------
 
@@ -25,6 +25,7 @@ export interface LobbyPlayer {
 
 export interface LobbySettings {
   mode: Mode;
+  length: GameLength;
   categories: CategoryId[];
   difficulty: Difficulty;
 }
@@ -57,13 +58,15 @@ export type Ack = (reply: Reply) => void;
  */
 export type Phase = 'walk' | 'question' | 'reveal' | 'angel' | 'angelReveal' | 'won' | 'lost';
 
-/** Une étape du parcours. */
-export type PathStep = { kind: 'monster'; monster: MonsterId; rank: MonsterRank } | { kind: 'angel' };
+/** Une étape du parcours, dans un décor. `count` : nombre de monstres (un groupe s'il y en a plusieurs). */
+export type PathStep = ({ kind: 'monster'; monster: MonsterId; rank: MonsterRank; count: number } | { kind: 'angel' }) & { biome: BiomeId };
 
 export interface MonsterView {
   id: MonsterId;
   name: string;
   rank: MonsterRank;
+  /** Nombre de monstres au départ ; il en reste autant que de cœurs pour un groupe (1 cœur chacun). */
+  count: number;
   hearts: number;
   maxHearts: number;
 }
@@ -83,6 +86,8 @@ export interface RevealView {
   teamAnswer: number | null;
   /** hit : le groupe frappe le monstre. hurt : le monstre frappe le groupe. */
   outcome: 'hit' | 'hurt';
+  /** Cœurs retirés : au monstre (hit) ou au groupe (hurt). 2 quand tout le groupe est d'accord, ou contre un boss. */
+  damage: number;
   /** Vrai si ce coup a vaincu le monstre. */
   killed: boolean;
   /** Vote de chaque joueur (null : pas de vote). */

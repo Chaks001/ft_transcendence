@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   ANGEL_GIFTS,
+  BIOME_NAMES,
   CATEGORIES,
   DIFFICULTIES,
   type AngelGift,
+  type BiomeId,
   type GameView,
   type PathStep,
   type TeamPlayerView,
@@ -76,36 +78,50 @@ function StatusBar({ team, game }: { team: TeamView; game: GameView }) {
   );
 }
 
-/** Nom et symbole d'une case du parcours (les monstres ordinaires montrent leur numéro). */
+/** Nom et symbole d'une case du parcours (les monstres ordinaires montrent leur numéro de combat). */
 function stepLook(step: PathStep): { label: string; icon?: string } {
   if (step.kind === 'angel') return { label: 'Ange', icon: '✚' };
   if (step.rank === 'final') return { label: 'Boss final', icon: '♛' };
   if (step.rank === 'boss') return { label: 'Boss', icon: '☠' };
-  return { label: 'Monstre' };
+  return { label: step.count > 1 ? `Groupe de ${step.count} monstres` : 'Monstre' };
 }
 
-/** Le parcours : une case par rencontre, celle en cours en surbrillance. */
+/** Le parcours, région par région : une case par rencontre, celle en cours en surbrillance. */
 function PathProgress({ team }: { team: TeamView }) {
+  const compact = team.path.length > 8;
+  const legs: { biome: BiomeId; steps: { step: PathStep; index: number; fight: number }[] }[] = [];
+  let fight = 0;
+  team.path.forEach((step, index) => {
+    if (step.kind === 'monster') fight++;
+    const last = legs.at(-1);
+    if (last?.biome === step.biome) last.steps.push({ step, index, fight });
+    else legs.push({ biome: step.biome, steps: [{ step, index, fight }] });
+  });
   return (
-    <ol className="flex items-center gap-1" aria-label={`Étape ${team.step + 1} sur ${team.path.length}`}>
-      {team.path.map((step, i) => {
-        const done = i < team.step || (i === team.step && team.phase === 'won');
-        const current = i === team.step && !done;
-        const { label, icon } = stepLook(step);
-        return (
-          <li key={i} className="flex items-center gap-1">
-            {i > 0 && <span className={`h-1 w-4 ${i <= team.step ? 'bg-gold-500' : 'bg-stone-600'}`} />}
-            <span
-              title={label}
-              className={`flex h-9 min-w-9 items-center justify-center border-2 border-ink px-1 text-sm font-semibold ${
-                current ? 'bg-gold-400 text-ink ring-2 ring-gold-300' : done ? 'bg-stone-600 text-parchment/60 line-through' : 'bg-stone-900 text-parchment/80'
-              }`}
-            >
-              {icon ?? i + 1}
-            </span>
-          </li>
-        );
-      })}
+    <ol className="flex flex-wrap items-end gap-x-3 gap-y-1" aria-label={`Étape ${team.step + 1} sur ${team.path.length}`}>
+      {legs.map(({ biome, steps }) => (
+        <li key={biome} className="flex flex-col gap-0.5">
+          {legs.length > 1 && <span className="text-xs text-gold-300">{BIOME_NAMES[biome]}</span>}
+          <ol className="flex items-center gap-1">
+            {steps.map(({ step, index, fight }) => {
+              const done = index < team.step || (index === team.step && team.phase === 'won');
+              const current = index === team.step && !done;
+              const { label, icon } = stepLook(step);
+              return (
+                <li
+                  key={index}
+                  title={label}
+                  className={`flex items-center justify-center border-2 border-ink font-semibold ${compact ? 'h-7 min-w-7 px-0.5 text-xs' : 'h-9 min-w-9 px-1 text-sm'} ${
+                    current ? 'bg-gold-400 text-ink ring-2 ring-gold-300' : done ? 'bg-stone-600 text-parchment/60 line-through' : 'bg-stone-900 text-parchment/80'
+                  }`}
+                >
+                  {icon ?? fight}
+                </li>
+              );
+            })}
+          </ol>
+        </li>
+      ))}
     </ol>
   );
 }
@@ -114,12 +130,19 @@ function PathProgress({ team }: { team: TeamView }) {
 function PhaseBanner({ team }: { team: TeamView }) {
   let text: string | null = null;
   let tone = 'text-gold-400';
-  if (team.phase === 'reveal' && team.reveal) {
-    const { outcome, teamAnswer, killed } = team.reveal;
-    if (outcome === 'hit') text = killed ? `${team.monster?.name ?? 'Le monstre'} est vaincu !` : 'Bonne réponse !';
-    else {
+  const step = team.path[team.step];
+  const newRegion = team.step === 0 || team.path[team.step - 1].biome !== step.biome;
+  if (team.phase === 'walk' && newRegion) text = BIOME_NAMES[step.biome];
+  else if (team.phase === 'reveal' && team.reveal) {
+    const { outcome, teamAnswer, killed, damage } = team.reveal;
+    const group = (team.monster?.count ?? 1) > 1;
+    if (outcome === 'hit') {
+      if (killed) text = group ? 'Tous vaincus !' : `${team.monster?.name ?? 'Le monstre'} tombe !`;
+      else text = damage > 1 ? 'Coup double !' : 'Bonne réponse !';
+    } else {
       tone = 'text-blood-400';
-      text = teamAnswer === null ? (Object.values(team.reveal.votes).every((v) => v === null) ? 'Personne n’a répondu…' : 'Pas de majorité !') : 'Mauvaise réponse !';
+      if (teamAnswer === null) text = Object.values(team.reveal.votes).every((v) => v === null) ? 'Personne n’a répondu…' : 'Pas de majorité !';
+      else text = damage > 1 && team.monster?.rank === 'minion' ? 'Tous faux : double coup !' : 'Mauvaise réponse !';
     }
   } else if (team.phase === 'won') text = 'Victoire !';
   else if (team.phase === 'lost') {
@@ -142,8 +165,11 @@ function ActionPanel({ team, game }: { team: TeamView; game: GameView }) {
   let text = 'Le groupe avance dans le couloir…';
   if (team.phase === 'walk') {
     const step = team.path[team.step];
-    text = step.kind === 'angel' ? 'Une lumière brille au bout du couloir…' : `${team.monster?.name ?? 'Un monstre'} approche !`;
-  } else if (team.phase === 'won') text = "L'Archimage est vaincu !";
+    const monster = team.monster;
+    if (step.kind === 'angel') text = 'Une lumière brille au bout du chemin…';
+    else if (monster && monster.count > 1) text = `${monster.name} ×${monster.count} approchent !`;
+    else text = `${monster?.name ?? 'Un monstre'} approche !`;
+  } else if (team.phase === 'won') text = `Victoire sur ${team.monster?.name ?? 'le boss final'} !`;
   else if (team.phase === 'lost') text = 'Plus aucun cœur…';
   return (
     <div className="panel flex min-h-48 items-center justify-center p-6">

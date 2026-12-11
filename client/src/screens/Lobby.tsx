@@ -2,11 +2,13 @@ import { useState } from 'react';
 import {
   CATEGORIES,
   DIFFICULTIES,
+  GAME_LENGTHS,
   HEROES,
   HERO_NAMES,
   MAX_TEAM_SIZE,
   MODE_NAMES,
   TEAM_NAMES,
+  type GameLength,
   type LobbyPlayer,
   type LobbySettings,
   type LobbyState,
@@ -22,7 +24,7 @@ import Sprite from '../ui/Sprite';
 
 const MODE_TEXT: Record<Mode, string> = {
   coop: "Tout le monde ensemble contre le donjon.",
-  race: 'Deux groupes, mêmes questions : le premier à vaincre l’Archimage gagne.',
+  race: 'Deux groupes, mêmes questions : le premier à vaincre le boss final gagne.',
 };
 
 /** Salle d'attente : code à partager, choix du héros, réglages de l'hôte, lancement. */
@@ -93,7 +95,7 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
       )}
 
       {/* Réglages (l'hôte seul peut les changer) */}
-      <div className="grid gap-4 border-[3px] border-ink bg-stone-950/60 p-4 lg:grid-cols-3">
+      <div className="grid gap-4 border-[3px] border-ink bg-stone-950/60 p-4 sm:grid-cols-2 xl:grid-cols-4">
         <fieldset disabled={disabled || !isHost || lobby.solo} className="flex flex-col gap-2">
           <legend className="mb-2 font-semibold text-gold-400">Mode</legend>
           {(['coop', 'race'] as Mode[]).map((mode) => (
@@ -102,6 +104,18 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
               <span>
                 <span className="font-semibold">{MODE_NAMES[mode]}</span>
                 <span className="block text-sm text-parchment/70">{MODE_TEXT[mode]}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset disabled={disabled || !isHost} className="flex flex-col gap-2">
+          <legend className="mb-2 font-semibold text-gold-400">Longueur</legend>
+          {(Object.keys(GAME_LENGTHS) as GameLength[]).map((length) => (
+            <label key={length} className="flex cursor-pointer items-start gap-2">
+              <input type="radio" name="length" checked={settings.length === length} onChange={() => changeSettings({ length })} className="mt-1 accent-gold-400" />
+              <span>
+                <span className="font-semibold">{GAME_LENGTHS[length].name}</span>
+                <span className="block text-sm text-parchment/70">{GAME_LENGTHS[length].description}</span>
               </span>
             </label>
           ))}

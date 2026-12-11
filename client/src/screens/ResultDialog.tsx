@@ -21,7 +21,7 @@ export default function ResultDialog({ result }: { result: GameResult }) {
   }, [won]);
 
   const title = won ? 'Victoire !' : 'Défaite…';
-  let subtitle = won ? "L'Archimage est vaincu. Le donjon vous appartient." : 'Le groupe est tombé dans le donjon.';
+  let subtitle = won ? 'Le boss final est vaincu : le château vous appartient.' : 'Le groupe est tombé en chemin.';
   if (result.mode === 'race') {
     const winner = result.teams.find((t) => t.won);
     subtitle = winner ? `${winner.name} remportent la course.` : 'Aucun groupe ne remporte la course.';

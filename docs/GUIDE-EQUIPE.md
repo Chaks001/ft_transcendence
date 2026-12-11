@@ -20,6 +20,8 @@ Pour essayer à plusieurs sans réunir l'équipe : créez un salon dans le navig
 | --- | --- |
 | Ajouter ou corriger des questions | `server/src/quiz/questions.json` |
 | Changer les durées, les cœurs, l'XP, les noms | `shared/src/rules.ts` |
+| Changer les longueurs de partie, les régions, les boss, les groupes de monstres | `GAME_LENGTHS`, `MONSTERS`, `PACK_CHANCE` dans `shared/src/rules.ts` |
+| Changer les plans du décor d'une région (forêt, désert) | `BACKDROPS` dans `client/src/game/CorridorScene.ts` ; les images sont préparées par `tools/build_biomes.py` |
 | Changer un message entre client et serveur | `shared/src/protocol.ts` (les deux côtés suivent) |
 | Changer les règles d'une partie (votes, ange, course) | `server/src/game/run.ts`, `server/src/game/game.ts` |
 | Changer les salons (créer, rejoindre, réglages) | `server/src/lobby/lobbies.service.ts` |
@@ -27,6 +29,7 @@ Pour essayer à plusieurs sans réunir l'équipe : créez un salon dans le navig
 | Changer un écran (accueil, salon, partie, fin) | `client/src/screens/` |
 | Changer les couleurs, les polices | `client/src/index.css` |
 | Changer les sons | `client/src/sound/effects.ts` |
+| Changer la musique d'une région ou d'un moment | `client/src/sound/soundtrack.ts` (quelle musique quand), `client/src/sound/music.ts` (fichiers) |
 
 Dans `client/public/assets/decor/`, six images ne sont pas encore utilisées : `coin`, `chest_full_open`, `flask_big_red`, `flask_big_blue`, `crate` et `skull`. Elles sont gardées pour les règles prévues (pièces, marchand, coffres, potions, décor).
 
@@ -43,14 +46,14 @@ Le serveur vérifie le fichier au démarrage : une faute (catégorie inconnue, r
 ## Ajouter un monstre ou un héros
 
 1. Télécharger un pack (vérifier la licence et passer l'antivirus, comme indiqué dans `CREDITS.md`).
-2. Ajouter une ligne dans `CHARS` de `tools/build_assets.py` (dossier, largeur d'une image, hauteur voulue, fichiers des animations), puis relancer l'outil : il copie les images et calcule la position des pieds et l'échelle (`client/src/game/art/characters.json`).
-3. Ajouter le monstre dans `MONSTERS` (`shared/src/rules.ts`) avec son nom et son rang (`minion`, `boss`, `final`) ; ou le héros dans `HEROES` et `HERO_NAMES`.
+2. Ajouter une ligne dans `CHARS` de `tools/build_assets.py` (dossier, largeur d'une image, hauteur voulue, fichiers des animations), puis relancer l'outil : il copie les images et calcule la position des pieds et l'échelle (`client/src/game/art/characters.json`). Pour ne refaire qu'un personnage : `python -I tools/build_assets.py <dossier des packs> . owl`. Une planche tournée vers la gauche va dans `FACING_LEFT`. Seule l'animation de repos est obligatoire.
+3. Ajouter le monstre dans `MONSTERS` (`shared/src/rules.ts`) avec son nom, son rang (`minion`, `boss`, `final`), son dessin (`sprite`) et, pour un petit monstre, ses régions (`biomes`) et s'il vient en groupe (`pack`). Un boss se place dans `GAME_LENGTHS`. Pour un héros : `HEROES` et `HERO_NAMES`.
 4. `python -I tools/lineup.py . apercu.png` montre tous les personnages côte à côte à leur taille dans le jeu.
 5. Ajouter le pack dans `CREDITS.md`.
 
 ## Tests
 
-- `npm test` : les règles (majorité, parcours, ange, course, victoire, défaite), sans réseau.
+- `npm test` : les règles (majorité, parcours par longueur et région, groupes de monstres, dégâts, ange, course, victoire, défaite), sans réseau.
 - `npm run test:e2e` (serveur lancé) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin).
 
 ## Ce qui reste à faire (par modules)
@@ -59,9 +62,9 @@ Le serveur vérifie le fichier au démarrage : une faute (catégorie inconnue, r
 | --- | --- | --- |
 | Frameworks (majeur) | React + NestJS | — |
 | WebSockets (majeur) | Socket.IO, reconnexion | — |
-| Jeu complet (majeur) | Aventure et course | Équilibrage, plus de boss |
+| Jeu complet (majeur) | Aventure et course, 3 longueurs, 3 régions | Images de la forêt et du désert, équilibrage |
 | Joueurs à distance (majeur) | Salons avec code, reconnexion | — |
-| Plus de 2 joueurs (majeur) | 1 à 5 par groupe, 2 groupes | — |
+| Plus de 2 joueurs (majeur) | 1 à 4 par groupe, 2 groupes | — |
 | Gestion des utilisateurs (majeur) | Pseudo seulement | Comptes, profil, avatar, amis |
 | ORM (mineur) | PostgreSQL prêt dans Docker | Prisma ou TypeORM, tables |
 | Statistiques (mineur) | Résultat de fin de partie | Historique, statistiques par joueur |
@@ -74,6 +77,5 @@ Obligatoire aussi : comptes et base de données, pages Privacy Policy et Terms o
 ## Idées pour la suite
 
 - Un pouvoir par héros, une fois par partie : le mage retire 2 mauvaises réponses, le chevalier bloque un coup, la chasseresse voit les votes des autres avant la fin.
-- Une dizaine de boss, des parcours plus longs, choisis selon la difficulté.
 - Vote des catégories par tous les joueurs du salon.
 - Musique d'ambiance médiévale (chercher un pack CC0).

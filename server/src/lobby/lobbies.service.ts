@@ -7,6 +7,7 @@ import {
   CODE_LENGTH,
   DIFFICULTIES,
   HEROES,
+  GAME_LENGTHS,
   MAX_TEAM_SIZE,
   NAME_PATTERN,
   NAME_RULE,
@@ -94,7 +95,7 @@ export class LobbiesService {
       code: this.newCode(),
       solo,
       players: new Map(),
-      settings: { mode: 'coop', categories: CATEGORIES.map((c) => c.id), difficulty: 'normal' },
+      settings: { mode: 'coop', length: 'short', categories: CATEGORIES.map((c) => c.id), difficulty: 'normal' },
       gameNumber: 0,
       game: null,
       lastResult: null,
@@ -147,10 +148,11 @@ export class LobbiesService {
   setSettings(session: Session, settings: LobbySettings) {
     const { lobby, player } = this.waitingPlayer(session);
     if (!player.isHost) throw new GameError("Seul l'hôte peut changer les réglages.");
-    const { mode, categories, difficulty } = settings;
+    const { mode, length, categories, difficulty } = settings;
     if (mode !== 'coop' && mode !== 'race') throw new GameError('Mode inconnu.');
     if (lobby.solo && mode !== 'coop') throw new GameError("La course se joue à plusieurs : créez un salon.");
     if (!DIFFICULTIES.some((d) => d.id === difficulty)) throw new GameError('Difficulté inconnue.');
+    if (typeof length !== 'string' || !Object.hasOwn(GAME_LENGTHS, length)) throw new GameError('Longueur de partie inconnue.');
     const validCategories = CATEGORIES.map((c) => c.id).filter((id) => categories.includes(id));
     if (validCategories.length === 0) throw new GameError('Choisissez au moins une catégorie.');
 
@@ -160,7 +162,7 @@ export class LobbiesService {
       // Passage en course : on répartit les joueurs en deux groupes. Retour en aventure : tout le monde ensemble.
       players.forEach((p, index) => (p.team = mode === 'race' ? ((index % 2) as TeamId) : 0));
     }
-    lobby.settings = { mode, categories: validCategories, difficulty };
+    lobby.settings = { mode, length, categories: validCategories, difficulty };
     this.broadcastState(lobby);
   }
 

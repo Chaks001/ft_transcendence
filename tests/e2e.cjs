@@ -23,8 +23,9 @@ async function main() {
   check("seul l'hôte change les réglages", (await guest.ask('lobby:setSettings', { ...host.lobby.settings, difficulty: 'hard' })).ok === false);
   check('choix du héros', (await guest.ask('lobby:setHero', 'wizard')).ok);
   check('héros inconnu refusé', (await guest.ask('lobby:setHero', 'dragon')).ok === false);
-  check('au moins une catégorie', (await host.ask('lobby:setSettings', { mode: 'coop', categories: [], difficulty: 'easy' })).ok === false);
-  check('passage en course', (await host.ask('lobby:setSettings', { mode: 'race', categories: ['histoire', 'sciences'], difficulty: 'easy' })).ok);
+  check('au moins une catégorie', (await host.ask('lobby:setSettings', { mode: 'coop', length: 'short', categories: [], difficulty: 'easy' })).ok === false);
+  check('longueur inconnue refusée', (await host.ask('lobby:setSettings', { mode: 'coop', length: 'infinie', categories: ['arts'], difficulty: 'easy' })).ok === false);
+  check('passage en course', (await host.ask('lobby:setSettings', { mode: 'race', length: 'short', categories: ['histoire', 'sciences'], difficulty: 'easy' })).ok);
   await until(() => host.lobby.settings.mode === 'race');
   const teams = host.lobby.players.map((p) => p.team);
   check('les joueurs sont répartis en deux groupes', teams.includes(0) && teams.includes(1));
@@ -67,7 +68,8 @@ async function main() {
   check('révélation : bonne réponse et votes', reveal && reveal.correct >= 0 && reveal.votes[host.id] === 2 && reveal.votes[guest.id] === 2);
   check('révélation : réponse du groupe = majorité', reveal.teamAnswer === 2);
   const hearts = host.team().hearts;
-  check('cœurs cohérents avec la réponse', reveal.outcome === (reveal.correct === 2 ? 'hit' : 'hurt') && hearts === (reveal.outcome === 'hit' ? 5 : 4));
+  // Les deux Lions ont voté pareil : coup double, pour eux ou contre eux.
+  check('cœurs cohérents avec la réponse', reveal.outcome === (reveal.correct === 2 ? 'hit' : 'hurt') && reveal.damage === 2 && hearts === (reveal.outcome === 'hit' ? 5 : 3));
 
   // ---------- Fin : les Dragons abandonnent, les Lions gagnent la course ----------
   third.socket.emit('lobby:leave');
@@ -75,7 +77,7 @@ async function main() {
   check('les Lions gagnent', host.result.winner === 0);
   check('résultat : expérience des joueurs', host.result.players.every((p) => typeof p.xp === 'number'));
   check('retour au salon après la partie', await until(() => host.lobby.status === 'lobby'));
-  check('on peut rejouer', (await host.ask('lobby:setSettings', { mode: 'coop', categories: ['arts'], difficulty: 'normal' })).ok);
+  check('on peut rejouer', (await host.ask('lobby:setSettings', { mode: 'coop', length: 'challenge', categories: ['arts'], difficulty: 'normal' })).ok);
 
   for (const p of [host, back, third]) p.socket.disconnect();
   finish();

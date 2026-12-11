@@ -1,11 +1,13 @@
 // Une partie : un groupe (aventure) ou deux groupes qui font la course sur le même parcours, avec les mêmes questions.
 
 import {
-  ANGEL_SLOTS,
+  GAME_LENGTHS,
   MONSTERS,
-  PATH_RANKS,
+  PACK_CHANCE,
   TEAM_NAMES,
+  monsterInfo,
   type AngelGift,
+  type GameLength,
   type GameResult,
   type GameView,
   type LobbyPlayer,
@@ -15,15 +17,39 @@ import {
   type TeamId,
 } from '@quiz/shared';
 import { QuestionDeck } from './questions';
-import { pick, shuffle, type Random } from './random';
+import { pick, type Random } from './random';
 import { Run } from './run';
 
-/** Tire le parcours : monstres au hasard selon leur rang (sans doublon), ange à une place au hasard. */
-export function makePath(random: Random): PathStep[] {
-  const byRank = (rank: string) => shuffle((Object.keys(MONSTERS) as MonsterId[]).filter((id) => MONSTERS[id].rank === rank), random);
-  const pools = { minion: byRank('minion'), boss: byRank('boss'), final: byRank('final') };
-  const path: PathStep[] = PATH_RANKS.map((rank) => ({ kind: 'monster', monster: pools[rank].pop()!, rank }));
-  path.splice(pick(ANGEL_SLOTS, random), 0, { kind: 'angel' });
+/**
+ * Tire le parcours : pour chaque décor, des petits monstres de ce décor (parfois en groupe, de plus en plus
+ * souvent au fil de la partie), un ange à une place au hasard, puis les boss qui gardent le décor.
+ */
+export function makePath(length: GameLength, random: Random): PathStep[] {
+  const legs = GAME_LENGTHS[length].legs;
+  const fights = legs.reduce((n, leg) => n + leg.minions + leg.bosses.length, 0);
+  const path: PathStep[] = [];
+  let fight = 0;
+  for (const { biome, minions, bosses } of legs) {
+    const pool = (Object.keys(MONSTERS) as MonsterId[]).filter((id) => monsterInfo(id).rank === 'minion' && monsterInfo(id).biomes?.includes(biome));
+    const leg: PathStep[] = [];
+    let previous: MonsterId | null = null;
+    for (let i = 0; i < minions; i++) {
+      // Jamais deux fois le même monstre d'affilée.
+      const monster: MonsterId = pick(pool.filter((id) => id !== previous), random);
+      previous = monster;
+      const progress = fight++ / Math.max(1, fights - 1);
+      const packChance = PACK_CHANCE.start + (PACK_CHANCE.end - PACK_CHANCE.start) * progress;
+      const count = monsterInfo(monster).pack && random() < packChance ? 2 + Math.floor(random() * 2) : 1;
+      leg.push({ kind: 'monster', monster, rank: 'minion', count, biome });
+    }
+    for (const monster of bosses) {
+      fight++;
+      leg.push({ kind: 'monster', monster, rank: MONSTERS[monster].rank, count: 1, biome });
+    }
+    // Un ange par décor : après au moins un combat, avant les boss.
+    leg.splice(1 + Math.floor(random() * minions), 0, { kind: 'angel', biome });
+    path.push(...leg);
+  }
   return path;
 }
 
@@ -39,7 +65,7 @@ export class Game {
     random: Random = Math.random,
   ) {
     this.startedAt = now;
-    const path = makePath(random);
+    const path = makePath(settings.length, random);
     const deck = new QuestionDeck(settings.categories, settings.difficulty, random);
     const teams: TeamId[] = settings.mode === 'race' ? [0, 1] : [0];
     this.runs = teams.map(
