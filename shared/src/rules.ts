@@ -48,6 +48,7 @@ export const MODE_NAMES: Record<Mode, string> = { coop: 'Aventure', race: 'Cours
 export const CATEGORIES = [
   { id: 'morts', name: 'Morts absurdes' },
   { id: 'scolaire', name: 'Scolaire' },
+  { id: 'bouffe', name: 'Bouffe bizarre' },
   { id: 'inventions', name: 'Inventions' },
   { id: 'mots', name: 'Les mots et les phobies' },
   { id: 'interdit', name: 'Interdit là-bas' },
