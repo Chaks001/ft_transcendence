@@ -2,10 +2,11 @@
 
 import { CATEGORIES, DIFFICULTIES, MAX_CHOICES, TWO_CHOICE_PAIRS, type CategoryId, type Difficulty } from '@quiz/shared';
 import morts from '../quiz/questions/morts.json';
+import scolaire from '../quiz/questions/scolaire.json';
 import { shuffle, type Random } from './random';
 
 /** Fichier de questions de chaque catégorie (le compilateur refuse une catégorie sans fichier). */
-const FILES: Record<CategoryId, unknown> = { morts };
+const FILES: Record<CategoryId, unknown> = { morts, scolaire };
 
 /** Une question de la banque (dans son fichier, la catégorie n'est pas écrite : c'est le nom du fichier). */
 interface QuestionEntry {

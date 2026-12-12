@@ -45,7 +45,10 @@ export const MODE_NAMES: Record<Mode, string> = { coop: 'Aventure', race: 'Cours
  * Catégories du quiz. Chacune a son fichier de questions : server/src/quiz/questions/<id>.json.
  * Une catégorie n'est ajoutée ici qu'une fois son fichier rempli.
  */
-export const CATEGORIES = [{ id: 'morts', name: 'Morts absurdes' }] as const;
+export const CATEGORIES = [
+  { id: 'morts', name: 'Morts absurdes' },
+  { id: 'scolaire', name: 'Scolaire' },
+] as const;
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
 
 export const DIFFICULTIES = [
