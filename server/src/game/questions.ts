@@ -6,6 +6,7 @@ import scolaire from '../quiz/questions/scolaire.json';
 import bouffe from '../quiz/questions/bouffe.json';
 import inventions from '../quiz/questions/inventions.json';
 import mots from '../quiz/questions/mots.json';
+import beurk from '../quiz/questions/beurk.json';
 import interdit from '../quiz/questions/interdit.json';
 import films from '../quiz/questions/films.json';
 import musique from '../quiz/questions/musique.json';
@@ -13,7 +14,7 @@ import blagues from '../quiz/questions/blagues.json';
 import { shuffle, type Random } from './random';
 
 /** Fichier de questions de chaque catégorie (le compilateur refuse une catégorie sans fichier). */
-const FILES: Record<CategoryId, unknown> = { morts, scolaire, bouffe, inventions, mots, interdit, films, musique, blagues };
+const FILES: Record<CategoryId, unknown> = { morts, scolaire, bouffe, inventions, mots, beurk, interdit, films, musique, blagues };
 
 /** Une question de la banque (dans son fichier, la catégorie n'est pas écrite : c'est le nom du fichier). */
 interface QuestionEntry {

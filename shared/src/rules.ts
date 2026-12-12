@@ -51,6 +51,7 @@ export const CATEGORIES = [
   { id: 'bouffe', name: 'Bouffe bizarre' },
   { id: 'inventions', name: 'Inventions' },
   { id: 'mots', name: 'Les mots et les phobies' },
+  { id: 'beurk', name: 'Beurk !' },
   { id: 'interdit', name: 'Interdit là-bas' },
   { id: 'films', name: 'Films et séries' },
   { id: 'musique', name: 'Musique' },
