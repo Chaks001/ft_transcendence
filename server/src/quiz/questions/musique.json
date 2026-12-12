@@ -13,7 +13,7 @@
   { "difficulty": "easy", "question": "Quel était le vrai nom de Johnny Hallyday ?", "correct": "Jean-Philippe Smet", "wrong": ["Jean-Pierre Martin", "Jean-Jacques Dupont", "Johnny Hallyday, c'était son vrai nom"] },
   { "difficulty": "easy", "question": "Quel ballet de Tchaïkovski se passe la nuit de Noël ?", "correct": "Casse-Noisette", "wrong": ["Le Lac des cygnes", "La Belle au bois dormant", "Giselle"] },
   { "difficulty": "easy", "question": "De quel pays vient l'instrument appelé didgeridoo ?", "correct": "L'Australie", "wrong": ["L'Inde", "Le Mexique", "Le Kenya"] },
-  { "difficulty": "easy", "question": "Le nom du groupe ABBA est formé…", "correct": "Des initiales des prénoms des quatre membres", "wrong": ["D'un mot suédois qui veut dire « papa »", "Du nom d'un poisson en conserve", "D'une ville de Suède"] },
+  { "difficulty": "easy", "question": "Le nom du groupe ABBA est formé…", "correct": "Des initiales des prénoms des quatre membres", "wrong": ["D'un mot suédois qui veut dire « papa »", "D'un mot suédois qui veut dire « chanter »", "D'une ville de Suède"] },
   { "difficulty": "easy", "question": "Comment Lady Gaga appelle-t-elle ses fans ?", "correct": "Ses petits monstres", "wrong": ["Ses petits poneys", "Ses abeilles", "Ses licornes"] },
   { "difficulty": "easy", "question": "Sur quelle chanson Michael Jackson a-t-il fait son premier moonwalk à la télévision, en 1983 ?", "correct": "Billie Jean", "wrong": ["Thriller", "Beat It", "Bad"] },
 

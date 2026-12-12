@@ -40,7 +40,7 @@
   { "difficulty": "hard", "question": "Avec quel pays la France a-t-elle sa plus longue frontière terrestre ?", "correct": "Le Brésil", "wrong": ["L'Espagne", "La Belgique", "La Suisse"] },
   { "difficulty": "hard", "question": "Combien de pays ont une frontière terrestre avec la France métropolitaine ?", "correct": "8", "wrong": ["6", "7", "10"] },
   { "difficulty": "hard", "question": "Quel est le plus grand désert du monde ?", "correct": "L'Antarctique", "wrong": ["Le Sahara", "Le désert de Gobi", "Le Kalahari"] },
-  { "difficulty": "hard", "question": "Sur quelle planète un jour dure-t-il plus longtemps qu'une année ?", "correct": "Vénus", "wrong": ["Mercure", "Neptune", "Mars"] },
+  { "difficulty": "hard", "question": "Sur quelle planète un jour dure-t-il plus longtemps qu'une année ?", "correct": "Vénus", "wrong": ["Jupiter", "Neptune", "Mars"] },
   { "difficulty": "hard", "question": "Combien de temps a duré la guerre entre le Royaume-Uni et Zanzibar, en 1896 ?", "correct": "Moins d'une heure", "wrong": ["Trois jours", "Deux semaines", "Un an"] },
   { "difficulty": "hard", "question": "Combien de pays compte l'Afrique ?", "correct": "54", "wrong": ["44", "64", "49"] },
   { "difficulty": "hard", "question": "Combien d'os a environ un bébé à la naissance ?", "correct": "Environ 300", "wrong": ["Environ 150", "Exactement 206", "Environ 1 000"] },

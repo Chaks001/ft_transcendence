@@ -47,8 +47,8 @@
   { "difficulty": "hard", "question": "Que voulait vendre Coca-Cola, à ses débuts, en 1886 ?", "correct": "Une boisson présentée comme un remède", "wrong": ["Un sirop pour la toux des chevaux", "Une limonade pour les enfants", "Une encre violette"] },
   { "difficulty": "hard", "question": "Qui a inventé le moteur qui porte son nom et fonctionne sans bougie d'allumage ?", "correct": "Rudolf Diesel", "wrong": ["Nikolaus Otto", "Gottlieb Daimler", "Karl Benz"] },
   { "difficulty": "hard", "question": "Quel inventeur français a mis au point le premier appareil photo à produire une image durable, vers 1826 ?", "correct": "Nicéphore Niépce", "wrong": ["Louis Daguerre", "Auguste Lumière", "Félix Nadar"] },
-  { "difficulty": "hard", "question": "Qu'a inventé le Français Louis Réard en 1946 ?", "correct": "Le bikini", "wrong": ["Le maillot une pièce", "Les lunettes de soleil", "La crème solaire"] },
+  { "difficulty": "hard", "question": "D'où vient le mot « vaccin » ?", "correct": "Du latin « vacca », la vache", "wrong": ["Du nom d'un médecin italien", "D'un mot grec qui veut dire « protéger »", "Du nom d'un village anglais"] },
   { "difficulty": "hard", "question": "Vrai ou faux : la chaise électrique a été imaginée par un dentiste.", "correct": "Vrai", "wrong": ["Faux"] },
   { "difficulty": "hard", "question": "Pour quelle entreprise travaillait Martin Cooper quand il a passé le premier appel avec un téléphone portable, en 1973 ?", "correct": "Motorola", "wrong": ["Nokia", "Apple", "Siemens"] },
-  { "difficulty": "hard", "question": "Que voulait faire le chimiste Spencer Silver quand il a créé la colle des Post-it, en 1968 ?", "correct": "Une colle très forte pour les avions", "wrong": ["Une colle pour le papier peint", "Une colle pour les timbres", "Une colle pour les chaussures"] }
+  { "difficulty": "hard", "question": "Quel véhicule le Québécois Joseph-Armand Bombardier a-t-il inventé ?", "correct": "La motoneige", "wrong": ["Le chasse-neige", "Le quad", "Le jet-ski"] }
 ]
