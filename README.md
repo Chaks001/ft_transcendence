@@ -62,7 +62,7 @@ The server is authoritative: questions, answers, votes, hearts and timers all li
 
 ```
 shared/   types of the messages (protocol.ts) and game settings (rules.ts)
-server/   NestJS: lobbies (lobby/), game rules (game/), questions (quiz/questions.json)
+server/   NestJS: lobbies (lobby/), game rules (game/), questions (quiz/questions/, one file per category)
 client/   React screens (screens/), Phaser corridor (game/), sounds (sound/)
 tests/    rules tests, network end-to-end test, bot players
 tools/    script that prepares the sprite sheets from the downloaded packs

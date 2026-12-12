@@ -32,13 +32,18 @@ Dans `client/public/assets/decor/`, six images ne sont pas encore utilisées : `
 
 ## Ajouter des questions
 
-Chaque question a une catégorie (`histoire`, `geographie`, `sciences`, `arts`), une difficulté (`easy`, `normal`, `hard`), la bonne réponse et 3 mauvaises. Le jeu mélange les réponses lui-même.
+Les questions sont rangées par catégorie : un fichier par catégorie dans `server/src/quiz/questions/` (par exemple `morts.json` pour Morts absurdes). Chaque question a une difficulté (`easy`, `normal`, `hard`), la bonne réponse et 3 mauvaises. Le jeu mélange les réponses lui-même.
 
 ```json
-{ "category": "histoire", "difficulty": "easy", "question": "En quelle année a eu lieu la prise de la Bastille ?", "correct": "1789", "wrong": ["1792", "1776", "1804"] }
+{ "difficulty": "easy", "question": "Selon la légende, comment est mort le poète grec Eschyle ?", "correct": "Un aigle a lâché une tortue sur sa tête", "wrong": ["Il a avalé une arête de poisson", "Une chèvre l'a poussé d'une falaise", "Il s'est noyé dans une fontaine"] }
 ```
 
-Le serveur vérifie le fichier au démarrage : une faute (catégorie inconnue, réponse en double…) s'affiche tout de suite avec le numéro de la question. Pour une nouvelle catégorie, ajoutez-la aussi dans `CATEGORIES` (`shared/src/rules.ts`).
+- **Vrai ou faux** : une seule mauvaise réponse, `"correct": "Vrai", "wrong": ["Faux"]` (ou l'inverse). Les deux choix s'affichent toujours dans l'ordre Vrai, puis Faux.
+- **Image** (facultatif) : `"image": "beurk/wombat.webp"`. Le fichier va dans `client/public/assets/quiz/`, et sa licence dans `CREDITS.md`.
+
+Le serveur vérifie les fichiers au démarrage : une faute (réponse en double, mauvais nombre de réponses…) s'affiche tout de suite avec le nom du fichier et le numéro de la question. `npm test` vérifie aussi que chaque catégorie a les 3 difficultés, qu'aucune question n'est en double et que chaque image existe.
+
+Pour une nouvelle catégorie : créer son fichier, l'ajouter dans `CATEGORIES` (`shared/src/rules.ts`), puis dans `FILES` (`server/src/game/questions.ts`).
 
 ## Ajouter un monstre ou un héros
 

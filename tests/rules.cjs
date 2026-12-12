@@ -49,16 +49,31 @@ test('le parcours : 3 petits monstres, un boss, le boss final et un ange', () =>
 });
 
 test('la banque de questions est valide', () => {
-  assert.ok(QUESTION_BANK.length >= 60);
-  const deck = new QuestionDeck(['histoire'], 'hard', seededRandom(3));
+  assert.ok(QUESTION_BANK.length >= 50);
+  const category = shared.CATEGORIES[0].id;
+  const deck = new QuestionDeck([category], 'hard', seededRandom(3));
   const first = deck.get(0);
-  assert.equal(first.category, 'histoire');
+  assert.equal(first.category, category);
   assert.equal(first.difficulty, 'hard');
   assert.equal(first.choices.length, 4);
   // La même question est toujours rendue à l'identique (les deux groupes d'une course voient la même chose).
   assert.deepEqual(deck.get(0), first);
   // Au-delà de la pioche, on repart pour un tour.
-  for (let i = 0; i < 100; i++) assert.equal(deck.get(i).category, 'histoire');
+  for (let i = 0; i < 100; i++) assert.equal(deck.get(i).category, category);
+});
+
+test('chaque catégorie a des questions des 3 difficultés', () => {
+  for (const { id } of shared.CATEGORIES)
+    for (const { id: level } of shared.DIFFICULTIES)
+      assert.ok(QUESTION_BANK.some((q) => q.category === id && q.difficulty === level), `${id} : aucune question « ${level} »`);
+});
+
+test('pas de question en double', () => {
+  const seen = new Set();
+  for (const q of QUESTION_BANK) {
+    assert.ok(!seen.has(q.question), `question en double : « ${q.question} »`);
+    seen.add(q.question);
+  }
 });
 
 test('chaque image des questions existe', () => {

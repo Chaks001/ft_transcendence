@@ -41,12 +41,11 @@ export const MODE_NAMES: Record<Mode, string> = { coop: 'Aventure', race: 'Cours
 
 // ---------- Questions ----------
 
-export const CATEGORIES = [
-  { id: 'histoire', name: 'Histoire' },
-  { id: 'geographie', name: 'Géographie' },
-  { id: 'sciences', name: 'Sciences et nature' },
-  { id: 'arts', name: 'Arts et culture' },
-] as const;
+/**
+ * Catégories du quiz. Chacune a son fichier de questions : server/src/quiz/questions/<id>.json.
+ * Une catégorie n'est ajoutée ici qu'une fois son fichier rempli.
+ */
+export const CATEGORIES = [{ id: 'morts', name: 'Morts absurdes' }] as const;
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
 
 export const DIFFICULTIES = [

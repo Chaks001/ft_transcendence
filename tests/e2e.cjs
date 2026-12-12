@@ -24,7 +24,7 @@ async function main() {
   check('choix du héros', (await guest.ask('lobby:setHero', 'wizard')).ok);
   check('héros inconnu refusé', (await guest.ask('lobby:setHero', 'dragon')).ok === false);
   check('au moins une catégorie', (await host.ask('lobby:setSettings', { mode: 'coop', categories: [], difficulty: 'easy' })).ok === false);
-  check('passage en course', (await host.ask('lobby:setSettings', { mode: 'race', categories: ['histoire', 'sciences'], difficulty: 'easy' })).ok);
+  check('passage en course', (await host.ask('lobby:setSettings', { mode: 'race', categories: ['morts'], difficulty: 'easy' })).ok);
   await until(() => host.lobby.settings.mode === 'race');
   const teams = host.lobby.players.map((p) => p.team);
   check('les joueurs sont répartis en deux groupes', teams.includes(0) && teams.includes(1));
@@ -44,7 +44,7 @@ async function main() {
 
   check('première question', await until(() => host.team().phase === 'question' && third.team().phase === 'question', 8000));
   const question = host.team().question;
-  check('question complète', question && [2, 4].includes(question.choices.length) && ['histoire', 'sciences'].includes(question.category));
+  check('question complète', question && [2, 4].includes(question.choices.length) && question.category === 'morts');
   check('les deux groupes ont la même question', JSON.stringify(third.team().question) === JSON.stringify(question));
   check("on ne voit pas la question de l'autre groupe", host.game.teams[1].question === null);
 
@@ -75,7 +75,7 @@ async function main() {
   check('les Lions gagnent', host.result.winner === 0);
   check('résultat : expérience des joueurs', host.result.players.every((p) => typeof p.xp === 'number'));
   check('retour au salon après la partie', await until(() => host.lobby.status === 'lobby'));
-  check('on peut rejouer', (await host.ask('lobby:setSettings', { mode: 'coop', categories: ['arts'], difficulty: 'normal' })).ok);
+  check('on peut rejouer', (await host.ask('lobby:setSettings', { mode: 'coop', categories: ['morts'], difficulty: 'normal' })).ok);
 
   for (const p of [host, back, third]) p.socket.disconnect();
   finish();
