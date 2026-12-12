@@ -55,7 +55,6 @@ export const CATEGORIES = [
   { id: 'interdit', name: 'Interdit là-bas' },
   { id: 'films', name: 'Films et séries' },
   { id: 'musique', name: 'Musique' },
-  { id: 'blagues', name: 'Blagues de tonton' },
 ] as const;
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
 
