@@ -26,6 +26,8 @@ function advance(game, clock, until) {
 
 /** Bonne réponse de la question en cours d'un groupe (lue côté serveur). */
 const correctOf = (run) => run.deck.get(run.questionNumber - 1).correct;
+/** Une mauvaise réponse à la question en cours (2 ou 4 choix). */
+const wrongOf = (run) => (correctOf(run) + 1) % run.deck.get(run.questionNumber - 1).choices.length;
 
 test('majorité : seule en tête, sinon personne', () => {
   assert.equal(majority([1, 1, 2]), 1);
@@ -55,7 +57,7 @@ test('la banque de questions est valide', () => {
   const first = deck.get(0);
   assert.equal(first.category, category);
   assert.equal(first.difficulty, 'hard');
-  assert.equal(first.choices.length, 4);
+  assert.ok([2, 4].includes(first.choices.length));
   // La même question est toujours rendue à l'identique (les deux groupes d'une course voient la même chose).
   assert.deepEqual(deck.get(0), first);
   // Au-delà de la pioche, on repart pour un tour.
@@ -122,7 +124,7 @@ test('aventure : égalité ou mauvaise réponse → le monstre frappe, défaite 
   const answer = correctOf(run);
   // Égalité : un juste, un faux.
   game.vote('a', answer, clock.now);
-  game.vote('b', (answer + 1) % 4, clock.now);
+  game.vote('b', wrongOf(run), clock.now);
   advance(game, clock, () => run.phase === 'reveal');
   assert.equal(run.hearts, 4);
   const view = game.viewFor('a', clock.now).teams[0];
@@ -157,7 +159,7 @@ test("l'ange : soin complet choisi par la majorité", () => {
   while (run.phase !== 'angel') {
     advance(game, clock, () => run.phase === 'question' || run.phase === 'angel');
     if (run.phase === 'angel') break;
-    const answer = first ? (correctOf(run) + 1) % 4 : correctOf(run);
+    const answer = first ? wrongOf(run) : correctOf(run);
     first = false;
     for (const id of ['a', 'b', 'c']) game.vote(id, answer, clock.now);
     advance(game, clock, () => run.phase === 'reveal');
