@@ -48,6 +48,7 @@ export const MODE_NAMES: Record<Mode, string> = { coop: 'Aventure', race: 'Cours
 export const CATEGORIES = [
   { id: 'morts', name: 'Morts absurdes' },
   { id: 'scolaire', name: 'Scolaire' },
+  { id: 'inventions', name: 'Inventions' },
 ] as const;
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
 
