@@ -44,7 +44,7 @@ async function main() {
 
   check('première question', await until(() => host.team().phase === 'question' && third.team().phase === 'question', 8000));
   const question = host.team().question;
-  check('question complète', question && question.choices.length === 4 && ['histoire', 'sciences'].includes(question.category));
+  check('question complète', question && [2, 4].includes(question.choices.length) && ['histoire', 'sciences'].includes(question.category));
   check('les deux groupes ont la même question', JSON.stringify(third.team().question) === JSON.stringify(question));
   check("on ne voit pas la question de l'autre groupe", host.game.teams[1].question === null);
 

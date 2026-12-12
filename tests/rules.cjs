@@ -61,6 +61,16 @@ test('la banque de questions est valide', () => {
   for (let i = 0; i < 100; i++) assert.equal(deck.get(i).category, 'histoire');
 });
 
+test('chaque image des questions existe', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const q of QUESTION_BANK) {
+    if (!q.image) continue;
+    const file = path.join(__dirname, '../client/public/assets/quiz', q.image);
+    assert.ok(fs.existsSync(file), `image manquante : ${q.image} (question « ${q.question} »)`);
+  }
+});
+
 test('aventure : toujours juste → victoire', () => {
   const clock = { now: 0 };
   const game = new Game(settings(), [player('a'), player('b')], 0, seededRandom(7));

@@ -56,7 +56,16 @@ export const DIFFICULTIES = [
 ] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number]['id'];
 
-export const CHOICES_PER_QUESTION = 4;
+/** Une question propose 4 réponses, ou 2 pour les questions à deux choix. */
+export const MAX_CHOICES = 4;
+/**
+ * Les seules réponses permises pour une question à deux choix. Elles s'affichent toujours dans cet ordre
+ * (« Vrai » puis « Faux »), sans mélange.
+ */
+export const TWO_CHOICE_PAIRS = [
+  ['Vrai', 'Faux'],
+  ['Vraie photo', 'Image IA'],
+] as const;
 
 // ---------- Monstres ----------
 

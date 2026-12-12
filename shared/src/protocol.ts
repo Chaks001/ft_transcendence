@@ -74,6 +74,9 @@ export interface QuestionView {
   category: CategoryId;
   difficulty: Difficulty;
   text: string;
+  /** Image de la question (chemin dans /assets/quiz/), s'il y en a une. */
+  image?: string;
+  /** 4 réponses, ou 2 pour une question à deux choix. */
   choices: string[];
 }
 
