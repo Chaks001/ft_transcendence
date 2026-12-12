@@ -50,6 +50,7 @@ export const CATEGORIES = [
   { id: 'scolaire', name: 'Scolaire' },
   { id: 'inventions', name: 'Inventions' },
   { id: 'mots', name: 'Les mots et les phobies' },
+  { id: 'interdit', name: 'Interdit là-bas' },
 ] as const;
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
 

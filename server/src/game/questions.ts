@@ -5,10 +5,11 @@ import morts from '../quiz/questions/morts.json';
 import scolaire from '../quiz/questions/scolaire.json';
 import inventions from '../quiz/questions/inventions.json';
 import mots from '../quiz/questions/mots.json';
+import interdit from '../quiz/questions/interdit.json';
 import { shuffle, type Random } from './random';
 
 /** Fichier de questions de chaque catégorie (le compilateur refuse une catégorie sans fichier). */
-const FILES: Record<CategoryId, unknown> = { morts, scolaire, inventions, mots };
+const FILES: Record<CategoryId, unknown> = { morts, scolaire, inventions, mots, interdit };
 
 /** Une question de la banque (dans son fichier, la catégorie n'est pas écrite : c'est le nom du fichier). */
 interface QuestionEntry {
