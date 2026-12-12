@@ -39,6 +39,7 @@ Les questions sont rangées par catégorie : un fichier par catégorie dans `ser
 ```
 
 - **Vrai ou faux** : une seule mauvaise réponse, `"correct": "Vrai", "wrong": ["Faux"]` (ou l'inverse). Les deux choix s'affichent toujours dans l'ordre Vrai, puis Faux.
+- **Mauvaises réponses** : du même style que la bonne. Dans « Beurk ! », elles doivent être aussi dégoûtantes ; dans « Morts absurdes », aussi absurdes. Sinon, on trouve la réponse par déduction. Et aucune ne doit être vraie aussi.
 - **Image** (facultatif) : `"image": "beurk/wombat.webp"`. Le fichier va dans `client/public/assets/quiz/`, et sa licence dans `CREDITS.md`.
 
 Le serveur vérifie les fichiers au démarrage : une faute (réponse en double, mauvais nombre de réponses…) s'affiche tout de suite avec le nom du fichier et le numéro de la question. `npm test` vérifie aussi que chaque catégorie a les 3 difficultés, qu'aucune question n'est en double et que chaque image existe.
