@@ -135,7 +135,8 @@ function FortyTwoButton() {
       href="/api/auth/42"
       className="border-[3px] border-ink bg-stone-950 px-4 py-2 text-center text-lg font-semibold text-parchment shadow-[0_4px_0_var(--color-ink)] hover:bg-stone-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-gold-300"
     >
-      Se connecter avec 42
+      {/* « 42 » dans une police normale : dans la police pixel, le 2 ressemble à un 8. */}
+      Se connecter avec <span className="font-[system-ui,sans-serif] font-bold">42</span>
     </a>
   );
 }
