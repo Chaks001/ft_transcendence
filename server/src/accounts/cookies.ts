@@ -1,6 +1,6 @@
 // Cookies de connexion. Express sait les écrire (res.cookie), mais pas les lire sans un paquet de plus.
 
-import type { CookieOptions, Request } from 'express';
+import type { CookieOptions } from 'express';
 
 /** Cookie qui garde le jeton de session. */
 export const SESSION_COOKIE = 'session';
@@ -15,8 +15,8 @@ export function cookieOptions(maxAgeMs: number, path = '/'): CookieOptions {
   return { httpOnly: true, secure: true, sameSite: 'lax', path, maxAge: maxAgeMs };
 }
 
-/** Valeur d'un cookie reçu, ou undefined. */
-export function readCookie(req: Request, name: string): string | undefined {
+/** Valeur d'un cookie reçu, ou undefined. `req` : une requête HTTP, ou la poignée de main d'une connexion Socket.IO. */
+export function readCookie(req: { headers: { cookie?: string } }, name: string): string | undefined {
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const equals = part.indexOf('=');
     if (equals < 0 || part.slice(0, equals).trim() !== name) continue;

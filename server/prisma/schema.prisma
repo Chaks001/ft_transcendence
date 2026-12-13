@@ -28,6 +28,8 @@ model User {
   avatar       String?
   createdAt    DateTime  @default(now())
   sessions     Session[]
+  matches      MatchPlayer[]
+  achievements Achievement[]
 }
 
 /// Une connexion ouverte dans un navigateur. Le cookie garde le jeton ; la base ne garde que son empreinte.
@@ -40,4 +42,57 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+/// Une partie terminée. Enregistrée seulement si au moins un joueur avait un compte.
+model Match {
+  id         Int           @id @default(autoincrement())
+  /// « coop » (Aventure) ou « race » (Course).
+  mode       String
+  /// « easy », « normal » ou « hard ».
+  difficulty String
+  /// Aventure en solo (personne d'autre ne pouvait entrer).
+  solo       Boolean
+  /// Groupe gagnant (0 ou 1), ou vide si personne n'a gagné.
+  winnerTeam Int?
+  durationMs Int
+  playedAt   DateTime      @default(now())
+  players    MatchPlayer[]
+
+  @@index([playedAt])
+}
+
+/// Un joueur dans une partie. Un invité n'a pas de compte (userId vide) : on garde seulement son pseudo,
+/// pour que les autres le voient dans leur historique.
+model MatchPlayer {
+  id       Int     @id @default(autoincrement())
+  match    Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  matchId  Int
+  /// Si le compte est supprimé, la partie reste (pour les autres), sans lien vers lui.
+  user     User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId   Int?
+  /// Pseudo utilisé pendant cette partie.
+  name     String
+  hero     String
+  team     Int
+  won      Boolean
+  /// A vaincu le boss final (l'Archimage).
+  bossKill Boolean
+  xp       Int
+  /// Bonnes réponses, et questions posées au groupe.
+  correct  Int
+  answered Int
+
+  @@index([matchId])
+  @@index([userId])
+}
+
+/// Un succès débloqué par un joueur. La liste des succès est dans shared/src/stats.ts.
+model Achievement {
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int
+  code       String
+  unlockedAt DateTime @default(now())
+
+  @@id([userId, code])
 }
