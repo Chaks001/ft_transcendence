@@ -36,7 +36,8 @@ export default function Account({ page }: { page: AccountPage }) {
     </Button>
   );
 
-  if (page === 'leaderboard') {
+  // Classement réservé aux comptes : un invité voit l'écran de connexion.
+  if (page === 'leaderboard' && me) {
     return (
       <section className="flex w-full max-w-3xl flex-col gap-4">
         <Leaderboard />

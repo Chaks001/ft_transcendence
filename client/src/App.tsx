@@ -69,6 +69,17 @@ function Notice() {
   );
 }
 
+/** Bouton du classement : seulement pour un joueur connecté (le classement est réservé aux comptes). */
+function LeaderboardButton() {
+  const me = useAccount((s) => s.me);
+  if (!me) return null;
+  return (
+    <button type="button" onClick={() => openAccountPage('leaderboard')} className={HEADER_BUTTON}>
+      Classement
+    </button>
+  );
+}
+
 /** Bouton du compte : avatar et pseudo si connecté, sinon « Se connecter ». */
 function AccountButton() {
   const me = useAccount((s) => s.me);
@@ -102,9 +113,7 @@ function Header({ showTitle, showAccount }: { showTitle: boolean; showAccount: b
       <div className="flex flex-wrap items-center gap-3 text-sm">
         {showAccount && (
           <>
-            <button type="button" onClick={() => openAccountPage('leaderboard')} className={HEADER_BUTTON}>
-              Classement
-            </button>
+            <LeaderboardButton />
             <AccountButton />
           </>
         )}

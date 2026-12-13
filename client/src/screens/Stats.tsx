@@ -139,7 +139,7 @@ function HistoryLine({ match }: { match: MatchSummary }) {
 
 const KINDS = Object.keys(LEADERBOARDS) as LeaderboardKind[];
 
-/** Les trois classements, avec un onglet chacun. Visible par tous, même sans compte. */
+/** Les trois classements, avec un onglet chacun. Réservé aux joueurs connectés. */
 export function Leaderboard() {
   const [kind, setKind] = useState<LeaderboardKind>('xp');
   const [reply, setReply] = useState<LeaderboardReply | string | null>(null);

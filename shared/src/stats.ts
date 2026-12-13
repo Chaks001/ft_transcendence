@@ -162,8 +162,10 @@ export interface LeaderboardEntry {
   level: number;
 }
 
-/** GET /api/stats/leaderboard?by=xp|wins|winRate */
 export interface LeaderboardReply {
   kind: LeaderboardKind;
   entries: LeaderboardEntry[];
 }
+
+/** GET /api/stats/leaderboard?by=xp|wins|winRate : réservé aux joueurs connectés. */
+export type LeaderboardAnswer = { ok: true; leaderboard: LeaderboardReply } | { ok: false; error: string };

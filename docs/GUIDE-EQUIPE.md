@@ -75,7 +75,7 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 - Le jeu sait quel compte joue grâce au cookie de session, envoyé avec la connexion Socket.IO (`lobby/game.gateway.ts`). Après une connexion ou une déconnexion, le client rouvre la connexion au jeu.
 - **Succès** : la liste et les règles sont dans `shared/src/stats.ts` (`ACHIEVEMENTS`, `unlockedBy`). Pour en ajouter un : une ligne dans la liste, une règle dans `unlockedBy`, un test dans `tests/stats.cjs`.
 - **Classements** : XP totale, victoires, % de victoires (5 parties minimum). Deux joueurs à égalité ont la même place.
-- **API** : `GET /api/stats/me` (connecté), `GET /api/stats/leaderboard?by=xp|wins|winRate` (tout le monde).
+- **API** : `GET /api/stats/me` (connecté), `GET /api/stats/leaderboard?by=xp|wins|winRate` (connecté aussi). Un invité ne voit ni ses statistiques ni le classement : le bouton « Classement » n'apparaît qu'une fois connecté.
 
 ## Tests
 
