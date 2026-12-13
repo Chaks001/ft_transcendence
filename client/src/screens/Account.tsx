@@ -55,8 +55,8 @@ function Login() {
     <div className="panel flex flex-col gap-5 p-6">
       <h2 className="title-gothic text-5xl">Connexion</h2>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <Field label="Email" type="email" autoComplete="email" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={setEmail} />
-        <Field label="Mot de passe" type="password" autoComplete="current-password" maxLength={PASSWORD_MAX_LENGTH} value={password} onChange={setPassword} />
+        <Field label="Email" name="email" type="email" autoComplete="email" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={setEmail} />
+        <Field label="Mot de passe" name="password" type="password" autoComplete="current-password" maxLength={PASSWORD_MAX_LENGTH} value={password} onChange={setPassword} />
         <Button type="submit" disabled={pending}>
           Se connecter
         </Button>
@@ -96,10 +96,11 @@ function Signup() {
     <div className="panel flex flex-col gap-5 p-6">
       <h2 className="title-gothic text-5xl">Créer un compte</h2>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <Field label="Email" type="email" autoComplete="email" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={setEmail} invalid={email !== '' && checkEmail(cleanEmail) !== null} />
-        <Field label="Pseudo" autoComplete="username" maxLength={NAME_MAX_LENGTH} value={username} onChange={setUsername} invalid={username !== '' && checkUsername(cleanName) !== null} />
+        <Field label="Email" name="email" type="email" autoComplete="email" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={setEmail} invalid={email !== '' && checkEmail(cleanEmail) !== null} />
+        <Field label="Pseudo" name="username" autoComplete="username" maxLength={NAME_MAX_LENGTH} value={username} onChange={setUsername} invalid={username !== '' && checkUsername(cleanName) !== null} />
         <Field
           label="Mot de passe"
+          name="password"
           hint="8 caractères au moins."
           type="password"
           autoComplete="new-password"
@@ -108,7 +109,7 @@ function Signup() {
           onChange={setPassword}
           invalid={password !== '' && checkPassword(password) !== null}
         />
-        <Field label="Mot de passe (encore)" type="password" autoComplete="new-password" maxLength={PASSWORD_MAX_LENGTH} value={confirm} onChange={setConfirm} invalid={confirm !== '' && confirm !== password} />
+        <Field label="Mot de passe (encore)" name="password-confirm" type="password" autoComplete="new-password" maxLength={PASSWORD_MAX_LENGTH} value={confirm} onChange={setConfirm} invalid={confirm !== '' && confirm !== password} />
         <Button type="submit" disabled={pending}>
           Créer mon compte
         </Button>
@@ -181,6 +182,7 @@ function Profile({ me }: { me: Me }) {
             Changer d’avatar
             <input
               type="file"
+              name="avatar"
               accept={AVATAR_TYPES.join(',')}
               disabled={pending}
               className="sr-only"
@@ -200,7 +202,7 @@ function Profile({ me }: { me: Me }) {
       </div>
 
       <form onSubmit={submitName} className="flex flex-col gap-2" noValidate>
-        <Field label="Pseudo" autoComplete="username" maxLength={NAME_MAX_LENGTH} value={username} onChange={setUsername} invalid={username !== '' && checkUsername(cleanName) !== null} />
+        <Field label="Pseudo" name="username" autoComplete="username" maxLength={NAME_MAX_LENGTH} value={username} onChange={setUsername} invalid={username !== '' && checkUsername(cleanName) !== null} />
         <Button type="submit" variant="secondary" disabled={pending || cleanName === me.username}>
           Enregistrer le pseudo
         </Button>
@@ -252,6 +254,8 @@ function Field({
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> & {
   label: string;
+  /** Obligatoire : Chrome signale un champ sans `name` ni `id`, et l'autoremplissage s'en sert. */
+  name: string;
   hint?: string;
   value: string;
   onChange: (value: string) => void;
