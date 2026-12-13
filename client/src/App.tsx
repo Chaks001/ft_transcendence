@@ -69,10 +69,8 @@ function Notice() {
   );
 }
 
-/** Bouton du classement : seulement pour un joueur connecté (le classement est réservé aux comptes). */
+/** Bouton du classement : visible par tous (un invité y est invité à se connecter). */
 function LeaderboardButton() {
-  const me = useAccount((s) => s.me);
-  if (!me) return null;
   return (
     <button type="button" onClick={() => openAccountPage('leaderboard')} className={HEADER_BUTTON}>
       Classement

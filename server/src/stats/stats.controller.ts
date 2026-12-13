@@ -1,4 +1,4 @@
-// Routes /api/stats : statistiques et classements, réservés aux joueurs connectés (les invités n'y ont pas accès).
+// Routes /api/stats : statistiques du joueur connecté, et classements (visibles par tous ; seuls les comptes y apparaissent).
 
 import { Controller, Get, Query, Req } from '@nestjs/common';
 import { isLeaderboardKind, type LeaderboardAnswer, type StatsReply } from '@quiz/shared';
@@ -24,9 +24,7 @@ export class StatsController {
 
   /** GET /api/stats/leaderboard?by=xp|wins|winRate (xp si absent ou inconnu). */
   @Get('leaderboard')
-  async leaderboard(@Req() req: Request, @Query('by') by: unknown): Promise<LeaderboardAnswer> {
-    const user = await this.accounts.userOfSession(readCookie(req, SESSION_COOKIE));
-    if (!user) return { ok: false, error: 'Connectez-vous pour voir le classement.' };
+  async leaderboard(@Query('by') by: unknown): Promise<LeaderboardAnswer> {
     return { ok: true, leaderboard: await this.stats.leaderboard(isLeaderboardKind(by) ? by : 'xp') };
   }
 }

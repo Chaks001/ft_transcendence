@@ -167,5 +167,5 @@ export interface LeaderboardReply {
   entries: LeaderboardEntry[];
 }
 
-/** GET /api/stats/leaderboard?by=xp|wins|winRate : réservé aux joueurs connectés. */
+/** GET /api/stats/leaderboard?by=xp|wins|winRate : visible par tous ; seuls les comptes y apparaissent. */
 export type LeaderboardAnswer = { ok: true; leaderboard: LeaderboardReply } | { ok: false; error: string };

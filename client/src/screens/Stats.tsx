@@ -10,9 +10,10 @@ import {
   type MatchSummary,
   type StatsReply,
 } from '@quiz/shared';
-import { useAccount } from '../net/account';
+import { openAccountPage, useAccount } from '../net/account';
 import { fetchLeaderboard, fetchMyStats } from '../net/stats';
 import Avatar from '../ui/Avatar';
+import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
 import XpBar from '../ui/XpBar';
 
@@ -139,7 +140,7 @@ function HistoryLine({ match }: { match: MatchSummary }) {
 
 const KINDS = Object.keys(LEADERBOARDS) as LeaderboardKind[];
 
-/** Les trois classements, avec un onglet chacun. Réservé aux joueurs connectés. */
+/** Les trois classements, avec un onglet chacun. Visible par tous ; un invité est invité à se connecter pour y entrer. */
 export function Leaderboard() {
   const [kind, setKind] = useState<LeaderboardKind>('xp');
   const [reply, setReply] = useState<LeaderboardReply | string | null>(null);
@@ -159,6 +160,14 @@ export function Leaderboard() {
   return (
     <div className="panel flex flex-col gap-4 p-6">
       <h2 className="title-gothic text-5xl">Classement</h2>
+      {myId === undefined && (
+        <div className="flex flex-col gap-3 border-[3px] border-ink bg-stone-950 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <p>Connectez-vous pour gagner de l’XP et apparaître dans le classement.</p>
+          <Button onClick={() => openAccountPage('login')} className="shrink-0">
+            Se connecter
+          </Button>
+        </div>
+      )}
 
       <div role="tablist" aria-label="Type de classement" className="flex flex-wrap gap-2">
         {KINDS.map((k) => (

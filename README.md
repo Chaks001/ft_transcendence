@@ -71,9 +71,9 @@ Accounts are optional: a guest can still play with a nickname.
 
 ## Game statistics
 
-- Every finished game is saved if at least one player has an account. Guests appear by nickname only; they have no statistics and cannot see the leaderboard.
+- Every finished game is saved if at least one player has an account. Guests appear by nickname only; they have no statistics and are not ranked.
 - Profile page: games, wins, losses, win rate, correct-answer rate, total XP and level, XP rank, 8 achievements, last 20 games (date, mode, result, teammates, opponents).
-- Leaderboards (logged-in players only): total XP, wins, and win rate (5 games minimum). Ties share the same rank.
+- Leaderboards (visible to everyone, with a prompt to log in for guests; only accounts are ranked): total XP, wins, and win rate (5 games minimum). Ties share the same rank.
 - Rules for achievements and rankings live in `shared/src/stats.ts` and are unit-tested (`tests/stats.cjs`).
 
 ## Database schema
