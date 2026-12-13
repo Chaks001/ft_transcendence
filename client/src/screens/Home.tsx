@@ -85,7 +85,8 @@ export default function Home() {
             value={typedName}
             onChange={(e) => setTypedName(e.target.value)}
             maxLength={NAME_MAX_LENGTH}
-            autoComplete="nickname"
+            // « nickname » est dans la norme, mais Chrome le signale comme non standard. Le jeu remplit déjà ce champ.
+            autoComplete="off"
             aria-invalid={name !== '' && !NAME_PATTERN.test(name)}
             className="border-[3px] border-ink bg-parchment px-3 py-2 text-lg text-ink outline-none focus:ring-4 focus:ring-gold-300"
             placeholder="Ex. : Perceval"
