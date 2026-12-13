@@ -27,6 +27,8 @@ Pour essayer à plusieurs sans réunir l'équipe : créez un salon dans le navig
 | Changer un écran (accueil, salon, partie, fin) | `client/src/screens/` |
 | Changer les couleurs, les polices | `client/src/index.css` |
 | Changer les sons | `client/src/sound/effects.ts` |
+| Changer les tables de la base | `server/prisma/schema.prisma` (voir « Comptes et base de données ») |
+| Changer les comptes (inscription, connexion, avatar, 42) | `server/src/accounts/`, `client/src/screens/Account.tsx` |
 
 Dans `client/public/assets/decor/`, six images ne sont pas encore utilisées : `coin`, `chest_full_open`, `flask_big_red`, `flask_big_blue`, `crate` et `skull`. Elles sont gardées pour les règles prévues (pièces, marchand, coffres, potions, décor).
 
@@ -54,9 +56,21 @@ Pour une nouvelle catégorie : créer son fichier, l'ajouter dans `CATEGORIES` (
 4. `python -I tools/lineup.py . apercu.png` montre tous les personnages côte à côte à leur taille dans le jeu.
 5. Ajouter le pack dans `CREDITS.md`.
 
+## Comptes et base de données
+
+Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur connecté retrouve son pseudo dans le champ de l'accueil.
+
+- **Base** : PostgreSQL, par l'ORM Prisma. Les tables sont décrites dans `server/prisma/schema.prisma`. Au démarrage du conteneur, `prisma migrate deploy` crée ou met à jour les tables.
+- **Changer une table** : modifier `schema.prisma`, puis, dans `server/`, avec une base lancée, `DATABASE_URL=… npx prisma migrate dev --name <nom>`. Commiter le nouveau dossier de `prisma/migrations/`. Sans Docker, `npx prisma dev` lance une petite base PostgreSQL locale et affiche son adresse.
+- **Mots de passe** : hachés et salés avec scrypt (`server/src/accounts/password.ts`). On ne les garde jamais en clair.
+- **Session** : un cookie `session` (httpOnly, Secure, SameSite=Lax). La base ne garde que l'empreinte du jeton.
+- **Avatar** : PNG, JPEG ou WebP, 2 Mo au plus. Le serveur vérifie le vrai type du fichier. Les images sont rangées dans le volume Docker `avatars`.
+- **API** : `/api/auth/signup`, `login`, `logout`, `me`, `providers`, `42`, `42/callback` ; `/api/users/me` (pseudo), `/api/users/me/avatar` ; `/api/avatars/<fichier>`. Un refus prévu (mot de passe faux, pseudo pris) répond `200` avec `{ ok: false, error }`. Un code d'erreur HTTP s'afficherait en rouge dans la console, et le sujet l'interdit.
+- **Connexion 42** : il faut une application sur l'intra (Redirect URI `https://localhost:8443/api/auth/42/callback`) et ses clés dans `.env` (`FT_CLIENT_ID`, `FT_CLIENT_SECRET`, voir `.env.example`). Sans clés, le bouton 42 est caché. Chaque membre de l'équipe doit avoir ces clés dans son propre `.env`. **Le secret de l'intra expire** : il faut alors copier le nouveau dans `.env`.
+
 ## Tests
 
-- `npm test` : les règles (majorité, parcours, ange, course, victoire, défaite), sans réseau.
+- `npm test` : les règles (majorité, parcours, ange, course, victoire, défaite) et les comptes (mots de passe, formulaires, avatars), sans réseau.
 - `npm run test:e2e` (serveur lancé) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin).
 
 ## Ce qui reste à faire (par modules)
@@ -68,14 +82,15 @@ Pour une nouvelle catégorie : créer son fichier, l'ajouter dans `CATEGORIES` (
 | Jeu complet (majeur) | Aventure et course | Équilibrage, plus de boss |
 | Joueurs à distance (majeur) | Salons avec code, reconnexion | — |
 | Plus de 2 joueurs (majeur) | 1 à 5 par groupe, 2 groupes | — |
-| Gestion des utilisateurs (majeur) | Pseudo seulement | Comptes, profil, avatar, amis |
-| ORM (mineur) | PostgreSQL prêt dans Docker | Prisma ou TypeORM, tables |
+| Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar | Amis et statut en ligne, page de profil des autres joueurs |
+| ORM (mineur) | Prisma 7 : tables `User` et `Session` | Nouvelles tables (parties, statistiques) |
+| Connexion OAuth 42 (mineur) | Bouton « Se connecter avec 42 » | — |
 | Statistiques (mineur) | Résultat de fin de partie | Historique, statistiques par joueur |
 | Gamification (mineur) | XP et niveau pendant la partie | XP gardée entre les parties, succès, classement |
 | Design system (mineur) | Boutons, panneaux, couleurs communes | Documenter les composants |
 | Autres navigateurs (mineur) | — | Tester Firefox et Safari |
 
-Obligatoire aussi : comptes et base de données, pages Privacy Policy et Terms of Service, README en anglais complet (rôles, modules), HTTPS (déjà fait).
+Obligatoire aussi : pages Privacy Policy et Terms of Service, README en anglais complet (rôles, modules), HTTPS (déjà fait).
 
 ## Idées pour la suite
 
