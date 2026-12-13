@@ -2,10 +2,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
+import { loadAccount } from './net/account';
 import { startConnection } from './net/socket';
 import { startSoundtrack } from './sound/soundtrack';
 
 void startConnection();
+void loadAccount();
 startSoundtrack();
 
 createRoot(document.getElementById('root')!).render(

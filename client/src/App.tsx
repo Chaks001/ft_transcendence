@@ -1,21 +1,26 @@
 import { useState } from 'react';
+import { closeNotice, openAccountPage, useAccount } from './net/account';
 import { resumeHere } from './net/socket';
 import { useStore } from './net/store';
+import Account from './screens/Account';
 import GameScreen from './screens/GameScreen';
 import Home from './screens/Home';
 import Lobby from './screens/Lobby';
 import ResultDialog from './screens/ResultDialog';
 import { isMusicOff, isMuted, setMusicOff, setMuted } from './sound';
+import Avatar from './ui/Avatar';
 import Button from './ui/Button';
 
 export default function App() {
   const lobby = useStore((s) => s.lobby);
   const result = useStore((s) => s.result);
   const kicked = useStore((s) => s.kicked);
+  const accountPage = useAccount((s) => s.page);
 
   const playing = lobby?.status === 'playing';
   let screen;
-  if (!lobby) screen = <Home />;
+  // Les écrans du compte remplacent l'accueil (jamais une partie en cours).
+  if (!lobby) screen = accountPage ? <Account page={accountPage} /> : <Home />;
   // `key` : une nouvelle partie repart d'une scène neuve.
   else if (playing) screen = <GameScreen key={lobby.gameNumber} />;
   else screen = <Lobby lobby={lobby} />;
@@ -25,7 +30,8 @@ export default function App() {
     <main className="dungeon-bg flex min-h-screen flex-col items-center gap-6 px-4 py-4 text-parchment sm:px-8">
       {/* Sous une fenêtre, le reste de la page ne répond plus (ni à la souris, ni au clavier). */}
       <div className="contents" inert={kicked || showResult}>
-        <Header showTitle={!!lobby} />
+        <Header showTitle={!!lobby || !!accountPage} showAccount={!lobby} />
+        <Notice />
         {screen}
       </div>
       {showResult && <ResultDialog result={result} />}
@@ -46,8 +52,44 @@ export default function App() {
 
 const HEADER_BUTTON = 'border-2 border-ink bg-stone-800 px-2 py-1 font-semibold shadow-[0_3px_0_var(--color-ink)] disabled:opacity-50';
 
-/** Titre, boutons du son et de la musique, état de la connexion. */
-function Header({ showTitle }: { showTitle: boolean }) {
+/** Message de retour de la connexion 42 (les erreurs s'affichent sur l'écran de connexion). */
+function Notice() {
+  const notice = useAccount((s) => s.notice);
+  if (!notice) return null;
+  return (
+    <p
+      role={notice.error ? 'alert' : 'status'}
+      className={`flex w-full max-w-md items-center justify-between gap-3 border-[3px] border-ink px-3 py-2 font-semibold ${notice.error ? 'bg-blood-500 text-parchment' : 'bg-emerald-600 text-parchment'}`}
+    >
+      {notice.text}
+      <button type="button" onClick={closeNotice} aria-label="Fermer le message" className="px-2 text-xl leading-none">
+        ×
+      </button>
+    </p>
+  );
+}
+
+/** Bouton du compte : avatar et pseudo si connecté, sinon « Se connecter ». */
+function AccountButton() {
+  const me = useAccount((s) => s.me);
+  const loaded = useAccount((s) => s.loaded);
+  if (!loaded) return null;
+  return (
+    <button type="button" onClick={() => openAccountPage(me ? 'profile' : 'login')} className={`${HEADER_BUTTON} flex items-center gap-2`}>
+      {me ? (
+        <>
+          <Avatar me={me} size={28} />
+          <span className="max-w-32 truncate">{me.username}</span>
+        </>
+      ) : (
+        'Se connecter'
+      )}
+    </button>
+  );
+}
+
+/** Titre, compte, boutons du son et de la musique, état de la connexion. */
+function Header({ showTitle, showAccount }: { showTitle: boolean; showAccount: boolean }) {
   const connected = useStore((s) => s.connected);
   const ping = useStore((s) => s.ping);
   const [muted, setMutedState] = useState(isMuted);
@@ -57,7 +99,8 @@ function Header({ showTitle }: { showTitle: boolean }) {
     <header className="flex w-full max-w-6xl flex-wrap items-center justify-between gap-3">
       {/* Sur l'accueil, le grand titre suffit. */}
       <h1 className={`title-gothic text-4xl ${showTitle ? '' : 'invisible'}`}>Le Donjon du Savoir</h1>
-      <div className="flex items-center gap-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        {showAccount && <AccountButton />}
         <button
           type="button"
           onClick={() => {

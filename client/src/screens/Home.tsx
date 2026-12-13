@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { CODE_LENGTH, NAME_MAX_LENGTH, NAME_PATTERN, NAME_RULE, type Ack } from '@quiz/shared';
+import { useAccount } from '../net/account';
 import { socket } from '../net/socket';
 import { useStore } from '../net/store';
 import { useRequest } from '../net/useRequest';
@@ -20,6 +21,11 @@ const RULES = [
 export default function Home() {
   const connected = useStore((s) => s.connected);
   const [typedName, setTypedName] = useState(() => readStored(NAME_KEY) ?? '');
+  // Joueur connecté : son pseudo de compte remplit le champ (il peut encore le changer pour une partie).
+  const accountName = useAccount((s) => s.me?.username);
+  useEffect(() => {
+    if (accountName) setTypedName(accountName);
+  }, [accountName]);
   const [code, setCode] = useState('');
   const { send, pending, error, setError } = useRequest();
   const disabled = !connected || pending;
