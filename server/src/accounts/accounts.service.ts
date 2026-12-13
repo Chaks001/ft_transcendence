@@ -1,0 +1,196 @@
+// Comptes joueurs : inscription, connexion, sessions, profil. Les contrôleurs ne font que lire la requête et répondre.
+
+import { createHash, randomBytes } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import {
+  checkEmail,
+  checkPassword,
+  checkUsername,
+  NAME_MAX_LENGTH,
+  normalizeEmail,
+  type AccountReply,
+  type Me,
+} from '@quiz/shared';
+import type { User } from '../generated/prisma/client';
+import { PrismaService } from '../prisma.service';
+import { deleteAvatar, detectImageType, saveAvatar } from './avatars';
+import { SESSION_DAYS } from './cookies';
+import type { FortyTwoProfile } from './fortytwo';
+import { hashPassword, verifyPassword } from './password';
+
+/** Refus prévu, avec un message à montrer au joueur (le contrôleur le renvoie tel quel). */
+export class AccountError extends Error {}
+
+const WRONG_LOGIN = 'Email ou mot de passe incorrect.';
+const EMAIL_TAKEN = 'Un compte existe déjà avec cet email.';
+const USERNAME_TAKEN = 'Ce pseudo est déjà pris.';
+
+/** Champ texte d'un corps de requête : une autre valeur (nombre, objet, absent) devient une chaîne vide. */
+export function field(body: unknown, name: string): string {
+  const value = (body as Record<string, unknown> | null)?.[name];
+  return typeof value === 'string' ? value : '';
+}
+
+/** Pseudo nettoyé, et sa clé d'unicité (« Perceval » et « perceval » sont le même pseudo). */
+function cleanUsername(username: string): { username: string; usernameKey: string } {
+  const clean = username.trim().normalize('NFC');
+  return { username: clean, usernameKey: clean.toLowerCase() };
+}
+
+/** Empreinte du jeton de session : c'est elle, et non le jeton, qui est enregistrée. */
+function sessionId(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+/** Erreur de la base « valeur déjà prise » (deux inscriptions au même moment). */
+function isUniqueViolation(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === 'P2002';
+}
+
+@Injectable()
+export class AccountsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Ce que le client a le droit de savoir d'un compte (jamais l'empreinte du mot de passe). */
+  toMe(user: User): Me {
+    return {
+      id: user.id,
+      email: user.email,
+      username: user.username,
+      avatarUrl: user.avatar ? `/api/avatars/${user.avatar}` : null,
+      fortyTwo: user.fortyTwoId !== null,
+      hasPassword: user.passwordHash !== null,
+    };
+  }
+
+  /** Réponse à envoyer : le compte modifié, ou le message d'un refus prévu. Une autre erreur reste une erreur 500. */
+  async reply(run: () => Promise<User>): Promise<AccountReply> {
+    try {
+      return { ok: true, me: this.toMe(await run()) };
+    } catch (e) {
+      if (e instanceof AccountError) return { ok: false, error: e.message };
+      throw e;
+    }
+  }
+
+  // ---------- Inscription et connexion ----------
+
+  async signup(body: unknown): Promise<User> {
+    const email = normalizeEmail(field(body, 'email'));
+    const { username, usernameKey } = cleanUsername(field(body, 'username'));
+    const password = field(body, 'password');
+    const error = checkEmail(email) ?? checkUsername(username) ?? checkPassword(password);
+    if (error) throw new AccountError(error);
+
+    if (await this.prisma.user.findUnique({ where: { email } })) throw new AccountError(EMAIL_TAKEN);
+    if (await this.prisma.user.findUnique({ where: { usernameKey } })) throw new AccountError(USERNAME_TAKEN);
+    try {
+      return await this.prisma.user.create({ data: { email, username, usernameKey, passwordHash: await hashPassword(password) } });
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new AccountError('Cet email ou ce pseudo vient d’être pris.');
+      throw e;
+    }
+  }
+
+  async login(body: unknown): Promise<User> {
+    const email = normalizeEmail(field(body, 'email'));
+    const password = field(body, 'password');
+    if (!email || !password || password.length > 1024) throw new AccountError(WRONG_LOGIN);
+
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user?.passwordHash) {
+      // Même durée qu'un vrai essai : la réponse ne trahit pas si l'email a un compte.
+      await hashPassword(password);
+      throw new AccountError(user ? 'Ce compte se connecte avec l’intra 42.' : WRONG_LOGIN);
+    }
+    if (!(await verifyPassword(password, user.passwordHash))) throw new AccountError(WRONG_LOGIN);
+    return user;
+  }
+
+  /**
+   * Compte lié à ce profil 42, créé à la première connexion. Le pseudo est le login 42 (suivi d'un nombre s'il est pris).
+   * Si un compte « email + mot de passe » a déjà l'email de l'intra, on refuse : on ne lie pas deux comptes sans preuve
+   * que c'est la même personne.
+   */
+  async loginWith42(profile: FortyTwoProfile): Promise<User> {
+    const linked = await this.prisma.user.findUnique({ where: { fortyTwoId: profile.id } });
+    if (linked) return linked;
+
+    const email = normalizeEmail(profile.email);
+    if (await this.prisma.user.findUnique({ where: { email } })) throw new AccountError('email-pris');
+
+    for (let attempt = 1; attempt <= 100; attempt++) {
+      const suffix = attempt === 1 ? '' : String(attempt);
+      const base = checkUsername(profile.login) ? 'Aventurier' : profile.login;
+      const { username, usernameKey } = cleanUsername(base.slice(0, NAME_MAX_LENGTH - suffix.length) + suffix);
+      if (await this.prisma.user.findUnique({ where: { usernameKey } })) continue;
+      try {
+        return await this.prisma.user.create({ data: { email, username, usernameKey, fortyTwoId: profile.id } });
+      } catch (e) {
+        if (!isUniqueViolation(e)) throw e;
+      }
+    }
+    throw new Error('intra 42 : aucun pseudo libre');
+  }
+
+  // ---------- Sessions ----------
+
+  /** Ouvre une session et renvoie le jeton à mettre dans le cookie. */
+  async openSession(userId: number): Promise<string> {
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);
+    await this.prisma.session.create({ data: { id: sessionId(token), userId, expiresAt } });
+    return token;
+  }
+
+  /** Compte de la session, ou null (pas de jeton, jeton inconnu ou expiré). */
+  async userOfSession(token: string | undefined): Promise<User | null> {
+    if (!token) return null;
+    const session = await this.prisma.session.findUnique({ where: { id: sessionId(token) }, include: { user: true } });
+    if (!session) return null;
+    if (session.expiresAt < new Date()) {
+      await this.prisma.session.deleteMany({ where: { id: session.id } });
+      return null;
+    }
+    return session.user;
+  }
+
+  async closeSession(token: string | undefined) {
+    if (token) await this.prisma.session.deleteMany({ where: { id: sessionId(token) } });
+  }
+
+  // ---------- Profil ----------
+
+  async rename(user: User, body: unknown): Promise<User> {
+    const { username, usernameKey } = cleanUsername(field(body, 'username'));
+    const error = checkUsername(username);
+    if (error) throw new AccountError(error);
+    if (usernameKey !== user.usernameKey && (await this.prisma.user.findUnique({ where: { usernameKey } }))) {
+      throw new AccountError(USERNAME_TAKEN);
+    }
+    try {
+      return await this.prisma.user.update({ where: { id: user.id }, data: { username, usernameKey } });
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new AccountError(USERNAME_TAKEN);
+      throw e;
+    }
+  }
+
+  /** Remplace l'avatar. `data` : le fichier reçu (sa taille est déjà limitée par l'envoi). */
+  async setAvatar(user: User, data: Buffer | undefined): Promise<User> {
+    if (!data?.length) throw new AccountError('Choisissez une image.');
+    const type = detectImageType(data);
+    if (!type) throw new AccountError('L’avatar doit être une image PNG, JPEG ou WebP.');
+    const avatar = await saveAvatar(user.id, data, type);
+    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { avatar } });
+    await deleteAvatar(user.avatar);
+    return updated;
+  }
+
+  /** Revient à l'avatar par défaut. */
+  async removeAvatar(user: User): Promise<User> {
+    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { avatar: null } });
+    await deleteAvatar(user.avatar);
+    return updated;
+  }
+}
