@@ -69,20 +69,30 @@ Accounts are optional: a guest can still play with a nickname.
 - Forms are validated in the browser and again on the server, with the same rules (`shared/src/account.ts`).
 - 42 login needs `FT_CLIENT_ID` and `FT_CLIENT_SECRET` in `.env` (see `.env.example`). Without them, the 42 button is hidden.
 
+## Game statistics
+
+- Every finished game is saved if at least one player has an account. Guests appear by nickname only.
+- Profile page: games, wins, losses, win rate, correct-answer rate, total XP and level, XP rank, 8 achievements, last 20 games (date, mode, result, teammates, opponents).
+- Leaderboards (visible to everyone): total XP, wins, and win rate (5 games minimum). Ties share the same rank.
+- Rules for achievements and rankings live in `shared/src/stats.ts` and are unit-tested (`tests/stats.cjs`).
+
 ## Database schema
 
 Defined in [server/prisma/schema.prisma](server/prisma/schema.prisma); migrations run when the server container starts.
 
 | Table | Key fields | Relations |
 | --- | --- | --- |
-| `User` | `id` (int, PK), `email` (unique), `username`, `usernameKey` (lowercase nickname, unique), `passwordHash` (nullable for 42-only accounts), `fortyTwoId` (int, unique, nullable), `avatar` (file name, nullable), `createdAt` | has many `Session` |
+| `User` | `id` (int, PK), `email` (unique), `username`, `usernameKey` (lowercase nickname, unique), `passwordHash` (nullable for 42-only accounts), `fortyTwoId` (int, unique, nullable), `avatar` (file name, nullable), `createdAt` | has many `Session`, `MatchPlayer`, `Achievement` |
 | `Session` | `id` (SHA-256 of the cookie token, PK), `userId`, `expiresAt`, `createdAt` | belongs to `User` (deleted with it) |
+| `Match` | `id` (PK), `mode`, `difficulty`, `solo`, `winnerTeam` (nullable), `durationMs`, `playedAt` | has many `MatchPlayer` |
+| `MatchPlayer` | `id` (PK), `matchId`, `userId` (nullable for guests), `name`, `hero`, `team`, `won`, `bossKill`, `xp`, `correct`, `answered` | belongs to `Match` (deleted with it) and optionally to `User` (set to null if the user is deleted) |
+| `Achievement` | `userId` + `code` (composite PK), `unlockedAt` | belongs to `User` (deleted with it) |
 
 ## Project layout
 
 ```
 shared/   types of the messages (protocol.ts) and game settings (rules.ts)
-server/   NestJS: lobbies (lobby/), game rules (game/), questions (quiz/questions/, one file per category), accounts (accounts/), database schema (prisma/)
+server/   NestJS: lobbies (lobby/), game rules (game/), questions (quiz/questions/, one file per category), accounts (accounts/), statistics (stats/), database schema (prisma/)
 client/   React screens (screens/), Phaser corridor (game/), sounds (sound/)
 tests/    rules tests, network end-to-end test, bot players
 tools/    script that prepares the sprite sheets from the downloaded packs

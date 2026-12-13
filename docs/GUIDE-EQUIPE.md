@@ -29,6 +29,7 @@ Pour essayer à plusieurs sans réunir l'équipe : créez un salon dans le navig
 | Changer les sons | `client/src/sound/effects.ts` |
 | Changer les tables de la base | `server/prisma/schema.prisma` (voir « Comptes et base de données ») |
 | Changer les comptes (inscription, connexion, avatar, 42) | `server/src/accounts/`, `client/src/screens/Account.tsx` |
+| Ajouter un succès, changer un classement | `shared/src/stats.ts` (liste et règles), écran : `client/src/screens/Stats.tsx` |
 
 Dans `client/public/assets/decor/`, six images ne sont pas encore utilisées : `coin`, `chest_full_open`, `flask_big_red`, `flask_big_blue`, `crate` et `skull`. Elles sont gardées pour les règles prévues (pièces, marchand, coffres, potions, décor).
 
@@ -68,9 +69,17 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 - **API** : `/api/auth/signup`, `login`, `logout`, `me`, `providers`, `42`, `42/callback` ; `/api/users/me` (pseudo), `/api/users/me/avatar` ; `/api/avatars/<fichier>`. Un refus prévu (mot de passe faux, pseudo pris) répond `200` avec `{ ok: false, error }`. Un code d'erreur HTTP s'afficherait en rouge dans la console, et le sujet l'interdit.
 - **Connexion 42** : il faut une application sur l'intra (Redirect URI `https://localhost:8443/api/auth/42/callback`) et ses clés dans `.env` (`FT_CLIENT_ID`, `FT_CLIENT_SECRET`, voir `.env.example`). Sans clés, le bouton 42 est caché. Chaque membre de l'équipe doit avoir ces clés dans son propre `.env`. **Le secret de l'intra expire** : il faut alors copier le nouveau dans `.env`.
 
+## Statistiques des parties
+
+- À la fin de chaque partie, le serveur l'enregistre (tables `Match` et `MatchPlayer`), si au moins un joueur a un compte. Un invité apparaît seulement par son pseudo dans l'historique des autres.
+- Le jeu sait quel compte joue grâce au cookie de session, envoyé avec la connexion Socket.IO (`lobby/game.gateway.ts`). Après une connexion ou une déconnexion, le client rouvre la connexion au jeu.
+- **Succès** : la liste et les règles sont dans `shared/src/stats.ts` (`ACHIEVEMENTS`, `unlockedBy`). Pour en ajouter un : une ligne dans la liste, une règle dans `unlockedBy`, un test dans `tests/stats.cjs`.
+- **Classements** : XP totale, victoires, % de victoires (5 parties minimum). Deux joueurs à égalité ont la même place.
+- **API** : `GET /api/stats/me` (connecté), `GET /api/stats/leaderboard?by=xp|wins|winRate` (tout le monde).
+
 ## Tests
 
-- `npm test` : les règles (majorité, parcours, ange, course, victoire, défaite) et les comptes (mots de passe, formulaires, avatars), sans réseau.
+- `npm test` : les règles (majorité, parcours, ange, course, victoire, défaite) les comptes (mots de passe, formulaires, avatars) et les statistiques (succès, classements), sans réseau.
 - `npm run test:e2e` (serveur lancé) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin).
 
 ## Ce qui reste à faire (par modules)
@@ -85,7 +94,7 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 | Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar | Amis et statut en ligne, page de profil des autres joueurs |
 | ORM (mineur) | Prisma 7 : tables `User` et `Session` | Nouvelles tables (parties, statistiques) |
 | Connexion OAuth 42 (mineur) | Bouton « Se connecter avec 42 » | — |
-| Statistiques (mineur) | Résultat de fin de partie | Historique, statistiques par joueur |
+| Statistiques (mineur) | Parties enregistrées, statistiques, historique, 8 succès, 3 classements | Plus de succès |
 | Gamification (mineur) | XP et niveau pendant la partie | XP gardée entre les parties, succès, classement |
 | Design system (mineur) | Boutons, panneaux, couleurs communes | Documenter les composants |
 | Autres navigateurs (mineur) | — | Tester Firefox et Safari |
