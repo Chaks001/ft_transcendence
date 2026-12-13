@@ -100,7 +100,14 @@ function Header({ showTitle, showAccount }: { showTitle: boolean; showAccount: b
       {/* Sur l'accueil, le grand titre suffit. */}
       <h1 className={`title-gothic text-4xl ${showTitle ? '' : 'invisible'}`}>Le Donjon du Savoir</h1>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        {showAccount && <AccountButton />}
+        {showAccount && (
+          <>
+            <button type="button" onClick={() => openAccountPage('leaderboard')} className={HEADER_BUTTON}>
+              Classement
+            </button>
+            <AccountButton />
+          </>
+        )}
         <button
           type="button"
           onClick={() => {

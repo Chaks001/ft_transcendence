@@ -5,7 +5,7 @@ import Sprite from './Sprite';
  * Avatar d'un compte, dans un cadre carré. Sans avatar envoyé : un héros du jeu (toujours le même pour un compte).
  * `size` : côté du cadre en pixels.
  */
-export default function Avatar({ me, size }: { me: Me; size: number }) {
+export default function Avatar({ me, size }: { me: Pick<Me, 'id' | 'avatarUrl'>; size: number }) {
   return (
     <span
       className="inline-flex shrink-0 items-end justify-center overflow-hidden border-[3px] border-ink bg-stone-700"

@@ -3,9 +3,10 @@
 
 import { useSyncExternalStore } from 'react';
 import type { AccountReply, AuthProviders, LoginBody, Me, SignupBody } from '@quiz/shared';
+import { socket } from './socket';
 
 /** Écran du compte ouvert à la place de l'accueil, ou null. */
-export type AccountPage = 'login' | 'signup' | 'profile';
+export type AccountPage = 'login' | 'signup' | 'profile' | 'leaderboard';
 
 export interface AccountState {
   /** Compte connecté, ou null (invité). */
@@ -73,9 +74,20 @@ export async function loadAccount() {
 
 // ---------- Actions (chacune renvoie le message d'erreur à afficher, ou null) ----------
 
-export const signup = (body: SignupBody) => send('/api/auth/signup', 'POST', body, 'profile');
-export const login = (body: LoginBody) => send('/api/auth/login', 'POST', body, null);
-export const logout = () => send('/api/auth/logout', 'POST', {}, null);
+export const signup = (body: SignupBody) => reconnectAfter(send('/api/auth/signup', 'POST', body, 'profile'));
+export const login = (body: LoginBody) => reconnectAfter(send('/api/auth/login', 'POST', body, null));
+export const logout = () => reconnectAfter(send('/api/auth/logout', 'POST', {}, null));
+
+/**
+ * Le serveur du jeu lit le cookie de session quand la connexion s'ouvre : après une connexion ou une déconnexion,
+ * on rouvre la connexion pour qu'il sache quel compte joue (pour les statistiques). Jamais pendant une partie :
+ * les écrans du compte ne s'ouvrent qu'en dehors d'un salon.
+ */
+async function reconnectAfter(action: Promise<string | null>): Promise<string | null> {
+  const error = await action;
+  if (!error && socket.connected) socket.disconnect().connect();
+  return error;
+}
 export const rename = (username: string) => send('/api/users/me', 'PATCH', { username });
 export const removeAvatar = () => send('/api/users/me/avatar', 'DELETE');
 

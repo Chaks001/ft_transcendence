@@ -25,16 +25,41 @@ import {
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
+import { Leaderboard, MyStats } from './Stats';
 
-/** Écrans du compte (connexion, inscription, profil), à la place de l'accueil. */
+/** Écrans du compte (connexion, inscription, profil et statistiques) et classement, à la place de l'accueil. */
 export default function Account({ page }: { page: AccountPage }) {
   const me = useAccount((s) => s.me);
+  const back = (
+    <Button variant="secondary" onClick={() => openAccountPage(null)}>
+      Retour à l’accueil
+    </Button>
+  );
+
+  if (page === 'leaderboard') {
+    return (
+      <section className="flex w-full max-w-3xl flex-col gap-4">
+        <Leaderboard />
+        {back}
+      </section>
+    );
+  }
+  if (me) {
+    return (
+      <section className="grid w-full max-w-6xl items-start gap-6 lg:grid-cols-[400px_1fr]">
+        <div className="flex flex-col gap-4 lg:sticky lg:top-6">
+          <Profile me={me} />
+          {back}
+        </div>
+        {/* key : un autre compte recharge ses propres statistiques. */}
+        <MyStats key={me.id} />
+      </section>
+    );
+  }
   return (
     <section className="flex w-full max-w-md flex-col gap-4">
-      {me ? <Profile me={me} /> : page === 'signup' ? <Signup /> : <Login />}
-      <Button variant="secondary" onClick={() => openAccountPage(null)}>
-        Retour à l’accueil
-      </Button>
+      {page === 'signup' ? <Signup /> : <Login />}
+      {back}
     </section>
   );
 }
