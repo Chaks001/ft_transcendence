@@ -16,6 +16,14 @@
   { "difficulty": "easy", "question": "Qu'est-ce qu'un borborygme ?", "correct": "Un gargouillement du ventre", "wrong": ["Un petit monstre", "Un mot mal prononcé", "Une maladie du foie"] },
   { "difficulty": "easy", "question": "Que veut dire « callipyge » ?", "correct": "Qui a de belles fesses", "wrong": ["Qui a une belle écriture", "Qui a de beaux pieds", "Qui chante bien"] },
   { "difficulty": "easy", "question": "De quoi a peur une personne atteinte d'acrophobie ?", "correct": "Des hauteurs", "wrong": ["Des acrobates", "Des crocodiles", "Des odeurs âcres"] },
+  { "difficulty": "easy", "question": "En Belgique, que veut dire « un chien avec un chapeau » (par exemple : « il parle à un chien avec un chapeau ») ?", "correct": "N'importe qui, le premier venu", "wrong": ["Un bourgeois très riche", "Un policier", "Un chien de concours"] },
+  { "difficulty": "easy", "question": "En Belgique, que veut dire « être bleu de quelqu'un » ?", "correct": "Être amoureux de lui", "wrong": ["Avoir peur de lui", "Être jaloux de lui", "Être fâché contre lui"] },
+  { "difficulty": "easy", "question": "En Belgique, que veut dire « Ça te goûte ? »", "correct": "Ça te plaît ?", "wrong": ["Tu veux goûter ?", "C'est trop salé ?", "Tu as faim ?"] },
+  { "difficulty": "easy", "question": "En Belgique, que veut dire « brosser les cours » ?", "correct": "Sécher les cours", "wrong": ["Réviser à fond", "Nettoyer la classe", "Copier sur son voisin"] },
+  { "difficulty": "easy", "question": "En Belgique, que veut dire « Non, peut-être ! » ?", "correct": "Oui, bien sûr !", "wrong": ["Non, jamais !", "Je ne sais pas encore", "Peut-être plus tard"] },
+  { "difficulty": "easy", "question": "En Belgique, que demande « Tu sais me passer le sel ? »", "correct": "Tu peux me passer le sel ?", "wrong": ["Tu connais le prix du sel ?", "Tu sais où est le sel ?", "Tu aimes le sel ?"] },
+  { "difficulty": "easy", "question": "En Belgique, que veut dire « faire le Bob » ?", "correct": "Ne pas boire pour ramener les autres en voiture", "wrong": ["Faire le clown", "Payer la tournée", "Partir sans dire au revoir"] },
+  { "difficulty": "easy", "question": "En Belgique, que veut dire « ne pas avoir toutes ses frites dans le même sachet » ?", "correct": "Être un peu fou, pas très futé", "wrong": ["Être très gourmand", "Être désordonné", "Être radin"] },
 
   { "difficulty": "normal", "question": "De quoi a peur une personne atteinte de turophobie ?", "correct": "Du fromage", "wrong": ["Des tours", "Des tortues", "Du turbo"] },
   { "difficulty": "normal", "question": "De quoi a peur une personne atteinte de lachanophobie ?", "correct": "Des légumes", "wrong": ["Des lacets", "Des lacs", "Du lâcher-prise"] },
@@ -36,6 +44,14 @@
   { "difficulty": "normal", "question": "Que voit bien une personne nyctalope ?", "correct": "Dans le noir", "wrong": ["Très loin", "Sous l'eau", "Les couleurs vives"] },
   { "difficulty": "normal", "question": "Qui est votre bisaïeul ?", "correct": "Votre arrière-grand-parent", "wrong": ["Votre grand-oncle", "Votre beau-frère", "Votre cousin germain"] },
   { "difficulty": "normal", "question": "Que veut dire « tergiverser » ?", "correct": "Hésiter et faire des détours pour ne pas décider", "wrong": ["Tourner en rond", "Parler en vers", "Se disputer"] },
+  { "difficulty": "normal", "question": "En Belgique, que veut dire « avoir bon » ?", "correct": "Être bien, se sentir bien", "wrong": ["Avoir bon goût", "Avoir faim", "Être riche"] },
+  { "difficulty": "normal", "question": "En Belgique, que veut dire « il fait douf » ?", "correct": "Il fait lourd et étouffant", "wrong": ["Il fait très froid", "Il y a du brouillard", "Il y a beaucoup de vent"] },
+  { "difficulty": "normal", "question": "En Belgique, que veut dire « avoir dur » ?", "correct": "Avoir du mal, passer un moment difficile", "wrong": ["Être têtu", "Avoir de gros muscles", "Être radin"] },
+  { "difficulty": "normal", "question": "À Bruxelles, que veut dire faire quelque chose « en stoemelings » ?", "correct": "En cachette", "wrong": ["En courant", "En chantant", "En se disputant"] },
+  { "difficulty": "normal", "question": "En Belgique, que veut dire « On se dit quoi ! » à la fin d'une conversation ?", "correct": "On se tient au courant, on en reparle", "wrong": ["Qu'est-ce qu'on boit ?", "De quoi parlait-on ?", "Tu me dois de l'argent"] },
+  { "difficulty": "normal", "question": "En Belgique, qu'appelle-t-on souvent du « beurre de cacao » ?", "correct": "Un stick pour les lèvres", "wrong": ["Une pâte à tartiner", "Une crème solaire", "Un chocolat chaud"] },
+  { "difficulty": "normal", "question": "En Belgique, que veut dire « se disputer pour des queues de cerises » ?", "correct": "Se disputer pour des broutilles", "wrong": ["Se disputer pour un héritage", "Se battre en duel", "Se disputer pendant le dessert"] },
+  { "difficulty": "normal", "question": "En Belgique, dans « Viens ici une fois », que veut dire « une fois » ?", "correct": "Rien de précis : un petit mot qui adoucit la phrase", "wrong": ["Une seule fois, pas deux", "Tout de suite", "Pour la dernière fois"] },
 
   { "difficulty": "hard", "question": "De quoi a peur une personne atteinte d'arachibutyrophobie ?", "correct": "Que du beurre de cacahuète lui colle au palais", "wrong": ["Des araignées dans le beurre", "Des cacahuètes grillées", "Du lait qui tourne"] },
   { "difficulty": "hard", "question": "De quoi a peur une personne atteinte d'hexakosioihexekontahexaphobie ?", "correct": "Du nombre 666", "wrong": ["Des hexagones", "Des sorcières", "Des six jours de la semaine"] },
@@ -51,5 +67,9 @@
   { "difficulty": "hard", "question": "En Belgique, qu'est-ce qu'une « farde » ?", "correct": "Une chemise pour ranger des feuilles", "wrong": ["Du maquillage", "Un fardeau", "Une grosse valise"] },
   { "difficulty": "hard", "question": "Vrai ou faux : le verbe « s'ébaudir », se réjouir, existe vraiment.", "correct": "Vrai", "wrong": ["Faux"] },
   { "difficulty": "hard", "question": "Qu'est-ce qu'un pédiluve ?", "correct": "Un petit bassin pour se laver les pieds", "wrong": ["Un pédalo pour enfants", "Une maladie des pieds", "Un vélo d'appartement"] },
-  { "difficulty": "hard", "question": "Que veut dire « s'emberlificoter » ?", "correct": "S'embrouiller, s'empêtrer", "wrong": ["Se maquiller beaucoup", "S'endormir debout", "Se mettre en colère"] }
+  { "difficulty": "hard", "question": "Que veut dire « s'emberlificoter » ?", "correct": "S'embrouiller, s'empêtrer", "wrong": ["Se maquiller beaucoup", "S'endormir debout", "Se mettre en colère"] },
+  { "difficulty": "hard", "question": "En Belgique, que veut dire « faire de son nez » ?", "correct": "Faire le malin, l'important", "wrong": ["Fouiller dans les affaires des autres", "Avoir un gros rhume", "Bouder dans son coin"] },
+  { "difficulty": "hard", "question": "En Belgique, que veut dire « il fait cru » ?", "correct": "Il fait froid et humide", "wrong": ["Il fait une chaleur sèche", "Le soleil tape fort", "Il y a de l'orage"] },
+  { "difficulty": "hard", "question": "En Belgique, que veut dire « je ne sais pas le sucer de mon pouce » ?", "correct": "Je ne peux pas le deviner", "wrong": ["Je n'aime pas ça", "Je n'ai plus d'argent", "Je suis trop fatigué"] },
+  { "difficulty": "hard", "question": "En Belgique, que veut dire « mordre sur sa chique » ?", "correct": "Serrer les dents, se retenir", "wrong": ["Fumer en cachette", "Parler la bouche pleine", "Mentir sans rougir"] }
 ]
