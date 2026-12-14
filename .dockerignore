@@ -2,3 +2,5 @@
 **/dist
 .git
 .env
+server/src/generated
+server/data

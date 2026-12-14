@@ -19,6 +19,8 @@ export interface Session {
   /** Connexion actuelle (null pendant une coupure). */
   socket: GameSocket | null;
   lobby: Lobby | null;
+  /** Compte du joueur, lu dans le cookie à chaque connexion (null : invité). Sert aux statistiques. */
+  userId?: number | null;
   /** Minuteur qui retire le joueur de son salon s'il ne revient pas à temps. */
   leaveTimer?: NodeJS.Timeout;
 }

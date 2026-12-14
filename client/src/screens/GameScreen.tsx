@@ -187,11 +187,11 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
     await send((ack) => socket.emit('game:vote', choice, ack));
   }
 
-  // Touches 1 à 4 (ou A à D) pour répondre.
+  // Touches 1 à 4 (ou A à D) pour répondre ; seulement 1-2 (A-B) pour une question à deux choix.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const index = Math.max(['1', '2', '3', '4'].indexOf(event.key), LETTERS.indexOf(event.key.toUpperCase()));
-    if (index >= 0) void vote(index);
+    if (index >= 0 && index < question.choices.length) void vote(index);
   });
   useEffect(() => {
     window.addEventListener('keydown', onKey);
@@ -211,6 +211,9 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
         </span>
       </div>
       <h3 className="text-2xl leading-snug font-semibold sm:text-3xl">{question.text}</h3>
+      {question.image && (
+        <img src={`/assets/quiz/${question.image}`} alt="" className="mx-auto max-h-64 max-w-full border-[3px] border-ink object-contain" />
+      )}
       <Timer team={team} />
       <div className="grid gap-3 sm:grid-cols-2">
         {question.choices.map((choice, i) => {

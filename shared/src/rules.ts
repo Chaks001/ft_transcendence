@@ -41,11 +41,20 @@ export const MODE_NAMES: Record<Mode, string> = { coop: 'Aventure', race: 'Cours
 
 // ---------- Questions ----------
 
+/**
+ * Catégories du quiz. Chacune a son fichier de questions : server/src/quiz/questions/<id>.json.
+ * Une catégorie n'est ajoutée ici qu'une fois son fichier rempli.
+ */
 export const CATEGORIES = [
-  { id: 'histoire', name: 'Histoire' },
-  { id: 'geographie', name: 'Géographie' },
-  { id: 'sciences', name: 'Sciences et nature' },
-  { id: 'arts', name: 'Arts et culture' },
+  { id: 'morts', name: 'Morts absurdes' },
+  { id: 'scolaire', name: 'Scolaire' },
+  { id: 'bouffe', name: 'Bouffe bizarre' },
+  { id: 'inventions', name: 'Inventions' },
+  { id: 'mots', name: 'Les mots et les phobies' },
+  { id: 'beurk', name: 'Beurk !' },
+  { id: 'interdit', name: 'Interdit là-bas' },
+  { id: 'films', name: 'Films et séries' },
+  { id: 'musique', name: 'Musique' },
 ] as const;
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
 
@@ -56,7 +65,13 @@ export const DIFFICULTIES = [
 ] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number]['id'];
 
-export const CHOICES_PER_QUESTION = 4;
+/** Une question propose 4 réponses, ou 2 pour les questions à deux choix. */
+export const MAX_CHOICES = 4;
+/**
+ * Les seules réponses permises pour une question à deux choix. Elles s'affichent toujours dans cet ordre
+ * (« Vrai » puis « Faux »), sans mélange.
+ */
+export const TWO_CHOICE_PAIRS = [['Vrai', 'Faux']] as const;
 
 // ---------- Monstres ----------
 

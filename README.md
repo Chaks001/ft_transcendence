@@ -54,15 +54,45 @@ node tests/bots.cjs ABCD 3 [team]         # 3 bot players join lobby ABCD and vo
 | Backend | NestJS 11 (Node.js), TypeScript | Structured server, WebSocket gateway |
 | Real time | Socket.IO | Rooms, acknowledgements, automatic reconnection |
 | Shared code | `shared/` workspace | Same types and rules on client and server |
-| Deployment | Docker Compose, nginx (HTTPS), PostgreSQL | One command; the database is ready for user accounts |
+| Database | PostgreSQL 17, Prisma 7 (ORM) | Relational data (accounts, sessions); typed queries and versioned migrations |
+| Deployment | Docker Compose, nginx (HTTPS) | One command |
 
 The server is authoritative: questions, answers, votes, hearts and timers all live on the server. A client only receives its own party's question, never the correct answer before the reveal, and never the other players' votes before the reveal.
+
+## User accounts
+
+Accounts are optional: a guest can still play with a nickname.
+
+- Sign up with email, nickname and password, or log in with the 42 intra (OAuth 2.0).
+- Passwords are hashed and salted with scrypt. The session is an `httpOnly`, `Secure`, `SameSite=Lax` cookie; the database only stores a SHA-256 hash of the session token.
+- Profile: change nickname, upload an avatar (PNG, JPEG or WebP, 2 MB max, checked by file signature), or keep the default avatar (a hero from the game).
+- Forms are validated in the browser and again on the server, with the same rules (`shared/src/account.ts`).
+- 42 login needs `FT_CLIENT_ID` and `FT_CLIENT_SECRET` in `.env` (see `.env.example`). Without them, the 42 button is hidden.
+
+## Game statistics
+
+- Every finished game is saved if at least one player has an account. Guests appear by nickname only; they have no statistics and are not ranked.
+- Profile page: games, wins, losses, win rate, correct-answer rate, total XP and level, XP rank, 8 achievements, last 20 games (date, mode, result, teammates, opponents).
+- Leaderboards (visible to everyone, with a prompt to log in for guests; only accounts are ranked): total XP, wins, and win rate (5 games minimum). Ties share the same rank.
+- Rules for achievements and rankings live in `shared/src/stats.ts` and are unit-tested (`tests/stats.cjs`).
+
+## Database schema
+
+Defined in [server/prisma/schema.prisma](server/prisma/schema.prisma); migrations run when the server container starts.
+
+| Table | Key fields | Relations |
+| --- | --- | --- |
+| `User` | `id` (int, PK), `email` (unique), `username`, `usernameKey` (lowercase nickname, unique), `passwordHash` (nullable for 42-only accounts), `fortyTwoId` (int, unique, nullable), `avatar` (file name, nullable), `createdAt` | has many `Session`, `MatchPlayer`, `Achievement` |
+| `Session` | `id` (SHA-256 of the cookie token, PK), `userId`, `expiresAt`, `createdAt` | belongs to `User` (deleted with it) |
+| `Match` | `id` (PK), `mode`, `difficulty`, `solo`, `winnerTeam` (nullable), `durationMs`, `playedAt` | has many `MatchPlayer` |
+| `MatchPlayer` | `id` (PK), `matchId`, `userId` (nullable for guests), `name`, `hero`, `team`, `won`, `bossKill`, `xp`, `correct`, `answered` | belongs to `Match` (deleted with it) and optionally to `User` (set to null if the user is deleted) |
+| `Achievement` | `userId` + `code` (composite PK), `unlockedAt` | belongs to `User` (deleted with it) |
 
 ## Project layout
 
 ```
 shared/   types of the messages (protocol.ts) and game settings (rules.ts)
-server/   NestJS: lobbies (lobby/), game rules (game/), questions (quiz/questions.json)
+server/   NestJS: lobbies (lobby/), game rules (game/), questions (quiz/questions/, one file per category), accounts (accounts/), statistics (stats/), database schema (prisma/)
 client/   React screens (screens/), Phaser corridor (game/), sounds (sound/)
 tests/    rules tests, network end-to-end test, bot players
 tools/    script that prepares the sprite sheets from the downloaded packs

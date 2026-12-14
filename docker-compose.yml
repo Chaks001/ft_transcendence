@@ -26,6 +26,14 @@ services:
     init: true
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      AVATAR_DIR: /data/avatars
+      # Connexion avec l'intra 42 : sans ces deux valeurs dans .env, le bouton 42 est caché.
+      FT_CLIENT_ID: ${FT_CLIENT_ID:-}
+      FT_CLIENT_SECRET: ${FT_CLIENT_SECRET:-}
+      FT_REDIRECT_URI: ${FT_REDIRECT_URI:-https://localhost:${HTTPS_PORT:-8443}/api/auth/42/callback}
+    volumes:
+      # Avatars envoyés par les joueurs.
+      - avatars:/data/avatars
     depends_on:
       db:
         condition: service_healthy
@@ -36,7 +44,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # Base de données : prête pour la suite (comptes, stats), pas encore utilisée par la démo.
+  # Base de données : comptes joueurs (tables créées par les migrations Prisma au démarrage du serveur).
   db:
     image: postgres:17-alpine
     environment:
@@ -55,3 +63,4 @@ services:
 volumes:
   certs:
   db-data:
+  avatars:
