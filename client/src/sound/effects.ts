@@ -74,6 +74,13 @@ export function playHurt() {
   playTones([[110, 0.25], [70, 0.3]], 'square', 0.05);
 }
 
+/** Parade : deux chocs métalliques clairs, l'arme du monstre rebondit. */
+export function playParry() {
+  playNoise(0.2, 0.12, { type: 'highpass', frequency: 2500 });
+  playTones([[1320, 0.3]], 'triangle', 0.07);
+  playTones([[1760, 0.4]], 'triangle', 0.05, 0.07);
+}
+
 export function playMonsterDeath() {
   playTones([[300, 0.15], [220, 0.15], [150, 0.2], [90, 0.4]], 'sawtooth', 0.04);
 }

@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import { monsterInfo, type BiomeId, type MonsterView, type TeamPlayerView, type TeamView } from '@quiz/shared';
 import { getState, subscribe } from '../net/store';
-import { playAngel, playBadAnswer, playGoodAnswer, playHurt, playMonsterDeath, playSlash } from '../sound';
+import { playAngel, playBadAnswer, playGoodAnswer, playHurt, playMonsterDeath, playParry, playSlash } from '../sound';
 import { Character, createCharacterAnims, preloadCharacters, type CharacterId } from './art/characters';
 import { createTextures } from './art/textures';
 
@@ -538,7 +538,7 @@ export class CorridorScene extends Phaser.Scene {
     const front = monster?.members[0];
     if (!reveal || !monster || !front) return;
     const heroes = [...this.heroes.values()];
-    if (this.primary) (reveal.outcome === 'hit' ? playGoodAnswer : playBadAnswer)();
+    if (this.primary && reveal.outcome !== 'parry') (reveal.outcome === 'hit' ? playGoodAnswer : playBadAnswer)();
 
     if (reveal.outcome === 'hit') {
       // Les héros frappent l'un après l'autre, puis les monstres encaissent.
@@ -549,6 +549,14 @@ export class CorridorScene extends Phaser.Scene {
         if (this.primary) playSlash(0.45 + i * 0.11);
       });
       this.time.delayedCall(700, () => this.monstersTakeHit(monster, view));
+    } else if (reveal.outcome === 'parry') {
+      // Le premier monstre bondit, mais les héros parent : étincelles dorées, personne n'est touché.
+      this.lunge(front.sprite, 560, () => front.homeX, 200, true);
+      this.time.delayedCall(750, () => {
+        if (this.primary) playParry();
+        this.impact(500, FLOOR_Y - 60, 0xffe08a);
+        this.cameras.main.shake(120, this.primary ? 0.003 : 0.0015);
+      });
     } else {
       // Le premier monstre bondit, frappe, et les héros encaissent ; un coup double frappe plus fort.
       const heavy = reveal.damage > 1;

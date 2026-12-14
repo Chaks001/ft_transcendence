@@ -69,6 +69,16 @@ export function majority<T>(votes: (T | null)[]): T | null {
   return tie ? null : best;
 }
 
+/**
+ * Parade : égalité en tête, et la bonne réponse fait partie des réponses à égalité.
+ * À deux, un juste et un faux font une parade : personne ne prend de coup.
+ */
+export function parried(votes: (number | null)[], correct: number): boolean {
+  const count = (choice: number) => votes.filter((v) => v === choice).length;
+  const right = count(correct);
+  return right > 0 && majority(votes) === null && votes.every((v) => v === null || count(v) <= right);
+}
+
 export class Run {
   readonly players = new Map<string, RunPlayer>();
   hearts = TEAM_HEARTS;
@@ -245,7 +255,8 @@ export class Run {
 
   /**
    * Règle des dégâts. Le groupe a juste (majorité) : 1 coup, 2 si tout le monde avait juste.
-   * Le groupe a faux (ou égalité) : 1 coup, 2 si personne n'avait juste ; un boss frappe toujours 2.
+   * Le groupe a faux (ou égalité sans la bonne réponse) : 1 coup, 2 si personne n'avait juste ; un boss frappe toujours 2.
+   * Égalité avec la bonne réponse : parade, aucun coup (voir parried).
    * Seul, on compte comme une majorité : jamais de coup double.
    */
   private damage(outcome: 'hit' | 'hurt', right: number, present: number): number {
@@ -259,11 +270,12 @@ export class Run {
     const question = this.question!;
     const monster = this.monster!;
     const players = [...this.players.values()];
-    const teamAnswer = majority(players.map((p) => p.vote));
-    const outcome = teamAnswer === question.correct ? 'hit' : 'hurt';
+    const votes = players.map((p) => p.vote);
+    const teamAnswer = majority(votes);
+    const outcome = teamAnswer === question.correct ? 'hit' : parried(votes, question.correct) ? 'parry' : 'hurt';
     // Un joueur coupé ne compte pas pour savoir si « tout le groupe » était d'accord.
     const present = players.filter((p) => p.connected);
-    const damage = this.damage(outcome, present.filter((p) => p.vote === question.correct).length, present.length);
+    const damage = outcome === 'parry' ? 0 : this.damage(outcome, present.filter((p) => p.vote === question.correct).length, present.length);
 
     for (const p of players) {
       if (p.vote === null) continue;
@@ -279,7 +291,7 @@ export class Run {
       monster.hearts = Math.max(0, monster.hearts - damage);
       killed = monster.hearts === 0;
       if (killed) for (const p of players) p.xp += XP_PER_MONSTER_HEART * monster.maxHearts;
-    } else {
+    } else if (outcome === 'hurt') {
       this.hearts = Math.max(0, this.hearts - damage);
     }
     this.reveal = {

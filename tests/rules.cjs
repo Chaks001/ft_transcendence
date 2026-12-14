@@ -3,7 +3,7 @@
 
 const assert = require('node:assert/strict');
 const { Game, makePath } = require('../server/dist/game/game');
-const { Run, majority } = require('../server/dist/game/run');
+const { Run, majority, parried } = require('../server/dist/game/run');
 const { QuestionDeck, QUESTION_BANK } = require('../server/dist/game/questions');
 const { seededRandom } = require('../server/dist/game/random');
 const shared = require('../shared/dist');
@@ -155,22 +155,43 @@ test('aventure : toujours juste → victoire', () => {
   assert.equal(a.xp, questions * shared.XP_CORRECT + totalHearts * shared.XP_PER_MONSTER_HEART + shared.XP_VICTORY);
 });
 
-test('aventure : égalité ou mauvaise réponse → le monstre frappe, défaite à 0 cœur', () => {
+test('parade : une égalité qui contient la bonne réponse', () => {
+  assert.equal(parried([1, 2], 1), true, 'à deux : un juste, un faux');
+  assert.equal(parried([1, 2, 3], 2), true, 'trois réponses différentes, dont la bonne');
+  assert.equal(parried([1, 1, 2, 2], 2), true, 'deux contre deux');
+  assert.equal(parried([1, 2, null], 1), true, 'un absent ne compte pas');
+  assert.equal(parried([1, 1, 2, 3], 2), false, 'la majorité a faux');
+  assert.equal(parried([1, 1, 2, 2], 3), false, 'égalité sans la bonne réponse');
+  assert.equal(parried([1, 1], 1), false, "pas d'égalité : c'est un coup réussi");
+  assert.equal(parried([null], 1), false, 'personne n’a voté');
+  assert.equal(parried([2], 1), false, 'seul : jamais de parade');
+});
+
+test('aventure : parade sur égalité, le monstre frappe sur mauvaise réponse, défaite à 0 cœur', () => {
   const clock = { now: 0 };
   const game = new Game(settings(), [player('a'), player('b')], 0, seededRandom(8));
   const [run] = game.runs;
   advance(game, clock, () => run.phase === 'question');
-  const answer = correctOf(run);
-  // Égalité : un juste, un faux.
+  let answer = correctOf(run);
+  // Égalité : un juste, un faux. Le groupe pare, personne n'est touché.
   game.vote('a', answer, clock.now);
   game.vote('b', (answer + 1) % 4, clock.now);
   advance(game, clock, () => run.phase === 'reveal');
-  assert.equal(run.hearts, 4);
+  assert.equal(run.hearts, 5);
+  assert.equal(run.monster.hearts, run.monster.maxHearts, 'le monstre non plus');
   const view = game.viewFor('a', clock.now).teams[0];
-  assert.equal(view.reveal.outcome, 'hurt');
+  assert.equal(view.reveal.outcome, 'parry');
+  assert.equal(view.reveal.damage, 0);
   assert.equal(view.reveal.teamAnswer, null);
-  // Le joueur qui avait raison contre le groupe gagne un bonus.
-  assert.equal(run.players.get('a').xp, shared.XP_CORRECT + shared.XP_AGAINST_MAJORITY);
+  assert.equal(run.players.get('a').xp, shared.XP_CORRECT);
+  // Les deux ont faux, sur deux réponses différentes : égalité sans la bonne réponse, le monstre frappe.
+  advance(game, clock, () => run.phase === 'question');
+  answer = correctOf(run);
+  game.vote('a', (answer + 1) % 4, clock.now);
+  game.vote('b', (answer + 2) % 4, clock.now);
+  advance(game, clock, () => run.phase === 'reveal');
+  assert.equal(game.viewFor('a', clock.now).teams[0].reveal.outcome, 'hurt');
+  assert.equal(run.hearts, 3, 'personne n’avait juste : coup double');
   // Personne ne répond : le monstre frappe à chaque fois, jusqu'à la défaite.
   advance(game, clock, () => game.result);
   assert.equal(game.result.winner, null);

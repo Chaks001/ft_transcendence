@@ -139,6 +139,9 @@ function PhaseBanner({ team }: { team: TeamView }) {
     if (outcome === 'hit') {
       if (killed) text = group ? 'Tous vaincus !' : `${team.monster?.name ?? 'Le monstre'} tombe !`;
       else text = damage > 1 ? 'Coup double !' : 'Bonne réponse !';
+    } else if (outcome === 'parry') {
+      text = 'Parade !';
+      tone = 'text-parchment';
     } else {
       tone = 'text-blood-400';
       if (teamAnswer === null) text = Object.values(team.reveal.votes).every((v) => v === null) ? 'Personne n’a répondu…' : 'Pas de majorité !';

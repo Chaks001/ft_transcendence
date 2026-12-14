@@ -55,6 +55,7 @@ Le serveur vérifie le fichier au démarrage : une faute (catégorie inconnue, r
 
 - `npm test` : les règles (majorité, parcours par longueur et région, groupes de monstres, dégâts, ange, course, victoire, défaite), sans réseau.
 - `npm run test:e2e` (serveur lancé) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin).
+- `npm run simulate` : l'équilibrage. Joue des milliers de parties avec les vraies règles et des joueurs fictifs (précision de 50 à 90 %), puis affiche les victoires, la durée, les cœurs restants, l'XP et l'endroit où les groupes tombent, par longueur et par nombre de joueurs. Options en tête de `tools/simulate.cjs` (ex. `npm run simulate -- --longueur challenge --joueurs 2`). À relancer après chaque changement de `rules.ts`.
 
 ## Ce qui reste à faire (par modules)
 

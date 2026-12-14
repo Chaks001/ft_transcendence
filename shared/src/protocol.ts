@@ -84,9 +84,12 @@ export interface RevealView {
   correct: number;
   /** Réponse retenue par le groupe, ou null : égalité ou aucun vote. */
   teamAnswer: number | null;
-  /** hit : le groupe frappe le monstre. hurt : le monstre frappe le groupe. */
-  outcome: 'hit' | 'hurt';
-  /** Cœurs retirés : au monstre (hit) ou au groupe (hurt). 2 quand tout le groupe est d'accord, ou contre un boss. */
+  /**
+   * hit : le groupe frappe le monstre. hurt : le monstre frappe le groupe.
+   * parry : égalité où figure la bonne réponse, le groupe pare le coup et personne n'est touché.
+   */
+  outcome: 'hit' | 'hurt' | 'parry';
+  /** Cœurs retirés : au monstre (hit) ou au groupe (hurt), 0 pour une parade. 2 quand tout le groupe est d'accord, ou contre un boss. */
   damage: number;
   /** Vrai si ce coup a vaincu le monstre. */
   killed: boolean;

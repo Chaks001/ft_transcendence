@@ -13,7 +13,7 @@ const NAME_KEY = 'quiz-pseudo';
 const RULES = [
   { title: 'Une question par coup', text: 'Chaque monstre vous pose une question de culture générale.' },
   { title: 'Vote secret', text: 'Chacun répond sans voir les autres. La majorité décide.' },
-  { title: 'Frappez ou encaissez', text: 'Bonne réponse : le groupe frappe, deux fois si tous avaient juste. Mauvaise ou égalité : le monstre frappe.' },
+  { title: 'Frappez ou encaissez', text: 'Bonne réponse : le groupe frappe, deux fois si tous avaient juste. Égalité avec la bonne réponse : parade, personne n’est touché. Sinon, le monstre frappe.' },
 ];
 
 /** Écran titre : la troupe de héros, et le formulaire pour partir seul, créer un salon ou en rejoindre un. */
