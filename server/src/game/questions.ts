@@ -1,16 +1,30 @@
-// Banque de questions (questions.json) et tirage des questions d'une partie.
+// Banque de questions (un fichier par catégorie dans quiz/questions/) et tirage des questions d'une partie.
 
-import { CATEGORIES, CHOICES_PER_QUESTION, DIFFICULTIES, type CategoryId, type Difficulty } from '@quiz/shared';
-import rawQuestions from '../quiz/questions.json';
+import { CATEGORIES, DIFFICULTIES, MAX_CHOICES, TWO_CHOICE_PAIRS, type CategoryId, type Difficulty } from '@quiz/shared';
+import morts from '../quiz/questions/morts.json';
+import scolaire from '../quiz/questions/scolaire.json';
+import bouffe from '../quiz/questions/bouffe.json';
+import inventions from '../quiz/questions/inventions.json';
+import mots from '../quiz/questions/mots.json';
+import beurk from '../quiz/questions/beurk.json';
+import interdit from '../quiz/questions/interdit.json';
+import films from '../quiz/questions/films.json';
+import musique from '../quiz/questions/musique.json';
 import { shuffle, type Random } from './random';
 
-/** Une question telle qu'elle est écrite dans questions.json. */
+/** Fichier de questions de chaque catégorie (le compilateur refuse une catégorie sans fichier). */
+const FILES: Record<CategoryId, unknown> = { morts, scolaire, bouffe, inventions, mots, beurk, interdit, films, musique };
+
+/** Une question de la banque (dans son fichier, la catégorie n'est pas écrite : c'est le nom du fichier). */
 interface QuestionEntry {
   category: CategoryId;
   difficulty: Difficulty;
   question: string;
   correct: string;
+  /** 3 mauvaises réponses, ou 1 seule pour une question à deux choix (Vrai/Faux…). */
   wrong: string[];
+  /** Image facultative, rangée dans client/public/assets/quiz/ (exemple : « beurk/wombat.webp »). */
+  image?: string;
 }
 
 /** Une question prête à être posée : réponses mélangées. */
@@ -18,29 +32,46 @@ export interface Question {
   category: CategoryId;
   difficulty: Difficulty;
   text: string;
+  image?: string;
   choices: string[];
   correct: number;
 }
 
-const CATEGORY_IDS: readonly string[] = CATEGORIES.map((c) => c.id);
 const DIFFICULTY_IDS: readonly string[] = DIFFICULTIES.map((d) => d.id);
+const IMAGE_PATTERN = /^[a-z0-9-]+\/[a-z0-9-]+\.(webp|jpg|png)$/;
 
-/** Vérifie le fichier au démarrage : une faute de frappe dans questions.json se voit tout de suite. */
-function checkQuestions(entries: unknown): QuestionEntry[] {
-  if (!Array.isArray(entries)) throw new Error('questions.json doit contenir un tableau.');
-  entries.forEach((entry: Partial<QuestionEntry>, index) => {
-    const where = `questions.json, question ${index + 1}`;
-    if (!CATEGORY_IDS.includes(entry.category ?? '')) throw new Error(`${where} : catégorie inconnue « ${entry.category} ».`);
-    if (!DIFFICULTY_IDS.includes(entry.difficulty ?? '')) throw new Error(`${where} : difficulté inconnue « ${entry.difficulty} ».`);
-    if (typeof entry.question !== 'string' || typeof entry.correct !== 'string') throw new Error(`${where} : texte manquant.`);
-    if (!Array.isArray(entry.wrong) || entry.wrong.length !== CHOICES_PER_QUESTION - 1)
-      throw new Error(`${where} : il faut exactement ${CHOICES_PER_QUESTION - 1} mauvaises réponses.`);
-    if (new Set([entry.correct, ...entry.wrong]).size !== CHOICES_PER_QUESTION) throw new Error(`${where} : deux réponses identiques.`);
-  });
-  return entries as QuestionEntry[];
+/** La paire de réponses permise qui contient ces deux réponses, dans le bon ordre (ou undefined). */
+function twoChoicePair(answers: string[]): readonly string[] | undefined {
+  return TWO_CHOICE_PAIRS.find((pair) => answers.every((a) => (pair as readonly string[]).includes(a)));
 }
 
-export const QUESTION_BANK = checkQuestions(rawQuestions);
+/** Vérifie un fichier au démarrage : une faute de frappe se voit tout de suite, avec le numéro de la question. */
+function checkQuestions(category: CategoryId, entries: unknown): QuestionEntry[] {
+  const file = `quiz/questions/${category}.json`;
+  if (!Array.isArray(entries) || entries.length === 0) throw new Error(`${file} doit contenir un tableau de questions.`);
+  return entries.map((entry: Partial<QuestionEntry>, index) => {
+    const where = `${file}, question ${index + 1}`;
+    if (!DIFFICULTY_IDS.includes(entry.difficulty ?? '')) throw new Error(`${where} : difficulté inconnue « ${entry.difficulty} ».`);
+    if (typeof entry.question !== 'string' || typeof entry.correct !== 'string') throw new Error(`${where} : texte manquant.`);
+    if (!Array.isArray(entry.wrong) || (entry.wrong.length !== 1 && entry.wrong.length !== MAX_CHOICES - 1))
+      throw new Error(`${where} : il faut 1 ou ${MAX_CHOICES - 1} mauvaises réponses.`);
+    const answers = [entry.correct, ...entry.wrong];
+    if (new Set(answers).size !== answers.length) throw new Error(`${where} : deux réponses identiques.`);
+    if (answers.length === 2 && !twoChoicePair(answers))
+      throw new Error(`${where} : à deux choix, les réponses doivent être ${TWO_CHOICE_PAIRS.map((p) => `« ${p.join(' / ')} »`).join(' ou ')}.`);
+    if (entry.image !== undefined && !IMAGE_PATTERN.test(entry.image))
+      throw new Error(`${where} : image « ${entry.image} » invalide (attendu : dossier/nom.webp, en minuscules).`);
+    return { ...entry, category } as QuestionEntry;
+  });
+}
+
+export const QUESTION_BANK = CATEGORIES.flatMap(({ id }) => checkQuestions(id, FILES[id]));
+
+/** Réponses dans l'ordre d'affichage : mélangées, sauf à deux choix (toujours « Vrai » puis « Faux »). */
+function orderChoices(entry: QuestionEntry, random: Random): string[] {
+  const answers = [entry.correct, ...entry.wrong];
+  return answers.length === 2 ? [...twoChoicePair(answers)!] : shuffle(answers, random);
+}
 
 const DIFFICULTY_ORDER: Record<Difficulty, Difficulty[]> = {
   easy: ['easy', 'normal', 'hard'],
@@ -64,7 +95,7 @@ export class QuestionDeck {
     difficulty: Difficulty,
     private readonly random: Random,
   ) {
-    // Le salon garantit au moins un thème, et chaque thème a des questions de chaque difficulté.
+    // Le salon garantit au moins un thème, et chaque thème a au moins une question (fichier non vide).
     const pool = QUESTION_BANK.filter((q) => categories.includes(q.category));
     this.order = DIFFICULTY_ORDER[difficulty].flatMap((level) => shuffle(pool.filter((q) => q.difficulty === level), random));
     this.firstRound = this.order.length;
@@ -77,8 +108,15 @@ export class QuestionDeck {
       // Pioche épuisée : on repart sur un nouveau tour, mélangé.
       if (n === this.order.length) this.order.push(...shuffle(this.order.slice(0, this.firstRound), this.random));
       const entry = this.order[n];
-      const choices = shuffle([entry.correct, ...entry.wrong], this.random);
-      this.drawn.push({ category: entry.category, difficulty: entry.difficulty, text: entry.question, choices, correct: choices.indexOf(entry.correct) });
+      const choices = orderChoices(entry, this.random);
+      this.drawn.push({
+        category: entry.category,
+        difficulty: entry.difficulty,
+        text: entry.question,
+        image: entry.image,
+        choices,
+        correct: choices.indexOf(entry.correct),
+      });
     }
     return this.drawn[index];
   }

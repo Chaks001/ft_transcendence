@@ -18,6 +18,7 @@ import {
   type TeamId,
 } from '@quiz/shared';
 import { Game } from '../game/game';
+import { StatsService } from '../stats/stats.service';
 import { lobbyState, socketsOf, teamSize, type GameSocket, type Lobby, type Session } from './lobby';
 
 /** Lettres des codes, sans celles qu'on confond avec un chiffre ou entre elles (I, L, O). */
@@ -33,6 +34,8 @@ export class GameError extends Error {}
 @Injectable()
 export class LobbiesService {
   private readonly logger = new Logger(LobbiesService.name);
+
+  constructor(private readonly stats: StatsService) {}
   private readonly sessions = new Map<string, Session>();
   private readonly lobbies = new Map<string, Lobby>();
   private gamesStarted = 0;
@@ -242,6 +245,9 @@ export class LobbiesService {
     clearInterval(lobby.loop);
     lobby.game = null;
     lobby.lastResult = game.result;
+    // Statistiques : enregistrées en arrière-plan, sans retarder la fin de partie.
+    const accounts = new Map([...lobby.players.keys()].map((member) => [member.playerId, member.userId ?? null]));
+    void this.stats.recordMatch({ result: game.result, settings: lobby.settings, solo: lobby.solo, accounts });
     for (const socket of socketsOf(lobby)) socket.emit('game:over', game.result);
     this.broadcastState(lobby);
     this.logger.log(`Partie terminée dans ${lobby.code}`);

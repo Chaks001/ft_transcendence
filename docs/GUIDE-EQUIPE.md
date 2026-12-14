@@ -30,18 +30,27 @@ Pour essayer à plusieurs sans réunir l'équipe : créez un salon dans le navig
 | Changer les couleurs, les polices | `client/src/index.css` |
 | Changer les sons | `client/src/sound/effects.ts` |
 | Changer la musique d'une région ou d'un moment | `client/src/sound/soundtrack.ts` (quelle musique quand), `client/src/sound/music.ts` (fichiers) |
+| Changer les tables de la base | `server/prisma/schema.prisma` (voir « Comptes et base de données ») |
+| Changer les comptes (inscription, connexion, avatar, 42) | `server/src/accounts/`, `client/src/screens/Account.tsx` |
+| Ajouter un succès, changer un classement | `shared/src/stats.ts` (liste et règles), écran : `client/src/screens/Stats.tsx` |
 
 Dans `client/public/assets/decor/`, six images ne sont pas encore utilisées : `coin`, `chest_full_open`, `flask_big_red`, `flask_big_blue`, `crate` et `skull`. Elles sont gardées pour les règles prévues (pièces, marchand, coffres, potions, décor).
 
 ## Ajouter des questions
 
-Chaque question a une catégorie (`histoire`, `geographie`, `sciences`, `arts`), une difficulté (`easy`, `normal`, `hard`), la bonne réponse et 3 mauvaises. Le jeu mélange les réponses lui-même.
+Les questions sont rangées par catégorie : un fichier par catégorie dans `server/src/quiz/questions/` (par exemple `morts.json` pour Morts absurdes). Chaque question a une difficulté (`easy`, `normal`, `hard`), la bonne réponse et 3 mauvaises. Le jeu mélange les réponses lui-même.
 
 ```json
-{ "category": "histoire", "difficulty": "easy", "question": "En quelle année a eu lieu la prise de la Bastille ?", "correct": "1789", "wrong": ["1792", "1776", "1804"] }
+{ "difficulty": "easy", "question": "Selon la légende, comment est mort le poète grec Eschyle ?", "correct": "Un aigle a lâché une tortue sur sa tête", "wrong": ["Il a avalé une arête de poisson", "Une chèvre l'a poussé d'une falaise", "Il s'est noyé dans une fontaine"] }
 ```
 
-Le serveur vérifie le fichier au démarrage : une faute (catégorie inconnue, réponse en double…) s'affiche tout de suite avec le numéro de la question. Pour une nouvelle catégorie, ajoutez-la aussi dans `CATEGORIES` (`shared/src/rules.ts`).
+- **Vrai ou faux** : une seule mauvaise réponse, `"correct": "Vrai", "wrong": ["Faux"]` (ou l'inverse). Les deux choix s'affichent toujours dans l'ordre Vrai, puis Faux.
+- **Mauvaises réponses** : du même style que la bonne. Dans « Beurk ! », elles doivent être aussi dégoûtantes ; dans « Morts absurdes », aussi absurdes. Sinon, on trouve la réponse par déduction. Et aucune ne doit être vraie aussi.
+- **Image** (facultatif) : `"image": "beurk/wombat.webp"`. Le fichier va dans `client/public/assets/quiz/`, et sa licence dans `CREDITS.md`.
+
+Le serveur vérifie les fichiers au démarrage : une faute (réponse en double, mauvais nombre de réponses…) s'affiche tout de suite avec le nom du fichier et le numéro de la question. `npm test` vérifie aussi que chaque catégorie a les 3 difficultés, qu'aucune question n'est en double et que chaque image existe.
+
+Pour une nouvelle catégorie : créer son fichier, l'ajouter dans `CATEGORIES` (`shared/src/rules.ts`), puis dans `FILES` (`server/src/game/questions.ts`).
 
 ## Ajouter un monstre ou un héros
 
@@ -51,9 +60,29 @@ Le serveur vérifie le fichier au démarrage : une faute (catégorie inconnue, r
 4. `python -I tools/lineup.py . apercu.png` montre tous les personnages côte à côte à leur taille dans le jeu.
 5. Ajouter le pack dans `CREDITS.md`.
 
+## Comptes et base de données
+
+Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur connecté retrouve son pseudo dans le champ de l'accueil.
+
+- **Base** : PostgreSQL, par l'ORM Prisma. Les tables sont décrites dans `server/prisma/schema.prisma`. Au démarrage du conteneur, `prisma migrate deploy` crée ou met à jour les tables.
+- **Changer une table** : modifier `schema.prisma`, puis, dans `server/`, avec une base lancée, `DATABASE_URL=… npx prisma migrate dev --name <nom>`. Commiter le nouveau dossier de `prisma/migrations/`. Sans Docker, `npx prisma dev` lance une petite base PostgreSQL locale et affiche son adresse.
+- **Mots de passe** : hachés et salés avec scrypt (`server/src/accounts/password.ts`). On ne les garde jamais en clair.
+- **Session** : un cookie `session` (httpOnly, Secure, SameSite=Lax). La base ne garde que l'empreinte du jeton.
+- **Avatar** : PNG, JPEG ou WebP, 2 Mo au plus. Le serveur vérifie le vrai type du fichier. Les images sont rangées dans le volume Docker `avatars`.
+- **API** : `/api/auth/signup`, `login`, `logout`, `me`, `providers`, `42`, `42/callback` ; `/api/users/me` (pseudo), `/api/users/me/avatar` ; `/api/avatars/<fichier>`. Un refus prévu (mot de passe faux, pseudo pris) répond `200` avec `{ ok: false, error }`. Un code d'erreur HTTP s'afficherait en rouge dans la console, et le sujet l'interdit.
+- **Connexion 42** : il faut une application sur l'intra (Redirect URI `https://localhost:8443/api/auth/42/callback`) et ses clés dans `.env` (`FT_CLIENT_ID`, `FT_CLIENT_SECRET`, voir `.env.example`). Sans clés, le bouton 42 est caché. Chaque membre de l'équipe doit avoir ces clés dans son propre `.env`. **Le secret de l'intra expire** : il faut alors copier le nouveau dans `.env`.
+
+## Statistiques des parties
+
+- À la fin de chaque partie, le serveur l'enregistre (tables `Match` et `MatchPlayer`), si au moins un joueur a un compte. Un invité apparaît seulement par son pseudo dans l'historique des autres.
+- Le jeu sait quel compte joue grâce au cookie de session, envoyé avec la connexion Socket.IO (`lobby/game.gateway.ts`). Après une connexion ou une déconnexion, le client rouvre la connexion au jeu.
+- **Succès** : la liste et les règles sont dans `shared/src/stats.ts` (`ACHIEVEMENTS`, `unlockedBy`). Pour en ajouter un : une ligne dans la liste, une règle dans `unlockedBy`, un test dans `tests/stats.cjs`.
+- **Classements** : XP totale, victoires, % de victoires (5 parties minimum). Deux joueurs à égalité ont la même place.
+- **API** : `GET /api/stats/me` (connecté), `GET /api/stats/leaderboard?by=xp|wins|winRate` (tout le monde). Un invité voit le classement avec le message « Connectez-vous pour gagner de l'XP et apparaître dans le classement », mais il n'y apparaît jamais et n'a pas de statistiques.
+
 ## Tests
 
-- `npm test` : les règles (majorité, parcours par longueur et région, groupes de monstres, dégâts, ange, course, victoire, défaite), sans réseau.
+- `npm test` : les règles (majorité, parcours par longueur et région, groupes de monstres, dégâts et parade, ange, course, victoire, défaite), les comptes (mots de passe, formulaires, avatars) et les statistiques (succès, classements), sans réseau.
 - `npm run test:e2e` (serveur lancé) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin).
 - `npm run simulate` : l'équilibrage. Joue des milliers de parties avec les vraies règles et des joueurs fictifs (précision de 50 à 90 %), puis affiche les victoires, la durée, les cœurs restants, l'XP et l'endroit où les groupes tombent, par longueur et par nombre de joueurs. Options en tête de `tools/simulate.cjs` (ex. `npm run simulate -- --longueur challenge --joueurs 2`). À relancer après chaque changement de `rules.ts`.
 
@@ -66,14 +95,15 @@ Le serveur vérifie le fichier au démarrage : une faute (catégorie inconnue, r
 | Jeu complet (majeur) | Aventure et course, 3 longueurs, 3 régions | Images de la forêt et du désert, équilibrage |
 | Joueurs à distance (majeur) | Salons avec code, reconnexion | — |
 | Plus de 2 joueurs (majeur) | 1 à 4 par groupe, 2 groupes | — |
-| Gestion des utilisateurs (majeur) | Pseudo seulement | Comptes, profil, avatar, amis |
-| ORM (mineur) | PostgreSQL prêt dans Docker | Prisma ou TypeORM, tables |
-| Statistiques (mineur) | Résultat de fin de partie | Historique, statistiques par joueur |
+| Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar | Amis et statut en ligne, page de profil des autres joueurs |
+| ORM (mineur) | Prisma 7 : tables `User` et `Session` | Nouvelles tables (parties, statistiques) |
+| Connexion OAuth 42 (mineur) | Bouton « Se connecter avec 42 » | — |
+| Statistiques (mineur) | Parties enregistrées, statistiques, historique, 8 succès, 3 classements | Plus de succès |
 | Gamification (mineur) | XP et niveau pendant la partie | XP gardée entre les parties, succès, classement |
 | Design system (mineur) | Boutons, panneaux, couleurs communes | Documenter les composants |
 | Autres navigateurs (mineur) | — | Tester Firefox et Safari |
 
-Obligatoire aussi : comptes et base de données, pages Privacy Policy et Terms of Service, README en anglais complet (rôles, modules), HTTPS (déjà fait).
+Obligatoire aussi : pages Privacy Policy et Terms of Service, README en anglais complet (rôles, modules), HTTPS (déjà fait).
 
 ## Idées pour la suite
 

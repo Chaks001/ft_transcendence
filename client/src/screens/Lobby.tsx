@@ -124,7 +124,7 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
           <legend className="mb-2 font-semibold text-gold-400">Catégories</legend>
           {CATEGORIES.map(({ id, name }) => (
             <label key={id} className="flex cursor-pointer items-center gap-2">
-              <input type="checkbox" checked={settings.categories.includes(id)} onChange={() => toggleCategory(id)} className="accent-gold-400" />
+              <input type="checkbox" name="categories" value={id} checked={settings.categories.includes(id)} onChange={() => toggleCategory(id)} className="accent-gold-400" />
               {name}
             </label>
           ))}

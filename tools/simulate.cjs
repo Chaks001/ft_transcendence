@@ -10,7 +10,7 @@
 // - « précision 70 % » : un joueur trouve en moyenne 7 questions sur 10 ;
 // - chaque question est un peu plus facile ou plus dure que la moyenne (± écart, pareil pour tout le groupe),
 //   ce qui fait que les joueurs se trompent un peu ensemble, comme en vrai ;
-// - une mauvaise réponse est prise au hasard parmi les 3 autres choix ;
+// - une mauvaise réponse est prise au hasard parmi les autres choix (3, ou 1 pour un Vrai/Faux) ;
 // - devant l'ange, personne ne vote : l'ange soigne s'il manque des cœurs, sinon donne un cœur bonus.
 
 const { makePath } = require('../server/dist/game/game');
@@ -73,14 +73,15 @@ function play({ length, players, accuracy, spread, answerMs, random }) {
     if (guard > 100_000) throw new Error('La partie ne se termine pas');
     if (run.phase === 'question') {
       questions++;
-      const { correct } = run.question;
+      const { correct, choices } = run.question;
       const p = clamp(accuracy + (random() * 2 - 1) * spread, 0, 1);
       // Le dernier vote arrive entre la moitié et une fois et demie du temps moyen.
       now = run.phaseStart + Math.min(answerMs * (0.5 + random()), shared.QUESTION_MS - 1);
       for (const id of ids) {
         let choice = correct;
         if (random() >= p) {
-          choice = Math.floor(random() * (shared.CHOICES_PER_QUESTION - 1));
+          // Une mauvaise réponse au hasard parmi les autres choix (3, ou 1 pour un Vrai/Faux).
+          choice = Math.floor(random() * (choices.length - 1));
           if (choice >= correct) choice++;
         }
         run.vote(id, choice, now);

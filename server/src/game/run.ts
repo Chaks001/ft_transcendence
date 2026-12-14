@@ -18,7 +18,6 @@ import {
   XP_CORRECT,
   XP_PER_MONSTER_HEART,
   XP_VICTORY,
-  CHOICES_PER_QUESTION,
   type AngelGift,
   type HeroId,
   type MonsterId,
@@ -123,7 +122,7 @@ export class Run {
     const player = this.players.get(playerId);
     if (!player) return "Vous n'êtes pas dans ce groupe.";
     if (this.phase !== 'question') return 'Trop tard pour voter.';
-    if (!Number.isInteger(choice) || choice < 0 || choice >= CHOICES_PER_QUESTION) return 'Réponse invalide.';
+    if (!Number.isInteger(choice) || choice < 0 || choice >= this.question!.choices.length) return 'Réponse invalide.';
     player.vote = choice;
     this.changed = true;
     this.endEarlyIfAllVoted(now);
@@ -352,7 +351,7 @@ export class Run {
       },
       question:
         own && question && (this.phase === 'question' || this.phase === 'reveal')
-          ? { number: this.questionNumber, category: question.category, difficulty: question.difficulty, text: question.text, choices: question.choices }
+          ? { number: this.questionNumber, category: question.category, difficulty: question.difficulty, text: question.text, image: question.image, choices: question.choices }
           : null,
       reveal: reveal && this.phase === 'reveal' ? (own ? reveal : { ...reveal, correct: -1, teamAnswer: null, votes: {} }) : null,
       angelVotes: own && this.phase === 'angelReveal' ? this.angelVotes : null,

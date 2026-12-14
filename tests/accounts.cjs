@@ -1,0 +1,86 @@
+// Tests des comptes, sans base de données ni réseau : mots de passe, règles des formulaires, avatars, cookies.
+// Lancement : npm test.
+
+const assert = require('node:assert/strict');
+const { hashPassword, verifyPassword } = require('../server/dist/accounts/password');
+const { detectImageType, AVATAR_FILE_PATTERN } = require('../server/dist/accounts/avatars');
+const { readCookie } = require('../server/dist/accounts/cookies');
+const { field } = require('../server/dist/accounts/accounts.service');
+const shared = require('../shared/dist');
+
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+
+test('mot de passe : haché, salé, vérifié', async () => {
+  const hash = await hashPassword('motdepasse1');
+  assert.ok(hash.startsWith('scrypt$'));
+  assert.ok(!hash.includes('motdepasse1'));
+  assert.notEqual(hash, await hashPassword('motdepasse1'), 'deux empreintes du même mot de passe diffèrent (sel)');
+  assert.equal(await verifyPassword('motdepasse1', hash), true);
+  assert.equal(await verifyPassword('motdepasse2', hash), false);
+  assert.equal(await verifyPassword('motdepasse1', 'nimportequoi'), false);
+});
+
+test('mot de passe : un « é » composé autrement reste le même', async () => {
+  const hash = await hashPassword('café-café');
+  assert.equal(await verifyPassword('café-café', hash), true);
+});
+
+test('formulaires : email, pseudo, mot de passe', () => {
+  assert.equal(shared.normalizeEmail('  Test@Ex.COM '), 'test@ex.com');
+  assert.equal(shared.checkEmail('test@ex.com'), null);
+  for (const bad of ['', 'test', 'test@ex', '@ex.com', 'a b@ex.com', `${'a'.repeat(250)}@ex.com`]) assert.notEqual(shared.checkEmail(bad), null, bad);
+  assert.equal(shared.checkUsername('Perceval'), null);
+  assert.equal(shared.checkUsername('Hélène-42'), null);
+  for (const bad of ['a', 'x'.repeat(17), '<script>', 'a@b']) assert.notEqual(shared.checkUsername(bad), null, bad);
+  assert.equal(shared.checkPassword('12345678'), null);
+  assert.notEqual(shared.checkPassword('1234567'), null);
+  assert.notEqual(shared.checkPassword('x'.repeat(129)), null);
+});
+
+test('corps de requête : seuls les textes sont lus', () => {
+  assert.equal(field({ email: 'a@b.c' }, 'email'), 'a@b.c');
+  assert.equal(field({ email: 42 }, 'email'), '');
+  assert.equal(field({ email: ['a'] }, 'email'), '');
+  assert.equal(field(null, 'email'), '');
+});
+
+test('avatar : le vrai type est lu dans le fichier', () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
+  const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 ')]);
+  assert.equal(detectImageType(png), 'png');
+  assert.equal(detectImageType(jpg), 'jpg');
+  assert.equal(detectImageType(webp), 'webp');
+  assert.equal(detectImageType(Buffer.from('<svg onload=alert(1)>')), null);
+  assert.equal(detectImageType(Buffer.from('GIF89a')), null);
+  assert.equal(detectImageType(Buffer.alloc(0)), null);
+});
+
+test('avatar : seuls les noms créés par le serveur sont servis', () => {
+  assert.ok(AVATAR_FILE_PATTERN.test('12-0123456789abcdef.png'));
+  for (const bad of ['../.env', '12-0123456789abcdef.svg', '12-xyz.png', '12-0123456789abcdef.png/..']) assert.ok(!AVATAR_FILE_PATTERN.test(bad), bad);
+});
+
+test('cookies : lecture', () => {
+  const req = (cookie) => ({ headers: { cookie } });
+  assert.equal(readCookie(req('a=1; session=abc; b=2'), 'session'), 'abc');
+  assert.equal(readCookie(req('mysession=abc'), 'session'), undefined);
+  assert.equal(readCookie(req('session=%E0%A4%A'), 'session'), undefined);
+  assert.equal(readCookie(req(undefined), 'session'), undefined);
+});
+
+(async () => {
+  let failed = 0;
+  for (const { name, fn } of tests) {
+    try {
+      await fn();
+      console.log(`  ok  ${name}`);
+    } catch (error) {
+      failed++;
+      console.log(`ÉCHEC ${name}\n${error.stack}`);
+    }
+  }
+  console.log(failed ? `\n${failed} test(s) en échec` : `\n${tests.length} tests réussis (comptes)`);
+  process.exit(failed ? 1 : 0);
+})();

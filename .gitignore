@@ -4,6 +4,12 @@ dist/
 # Image produite par tools/lineup.py
 apercu.png
 
+# Client Prisma, recréé par `prisma generate` (lancé par npm run build)
+server/src/generated/
+
+# Avatars envoyés en développement
+server/data/
+
 # Secrets
 .env
 

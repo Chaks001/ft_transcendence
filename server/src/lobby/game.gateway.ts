@@ -4,6 +4,8 @@
 
 import { OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway } from '@nestjs/websockets';
 import { ANGEL_GIFTS, type AngelGift, type ClientToServerEvents, type HeroId, type LobbySettings, type Reply } from '@quiz/shared';
+import { AccountsService } from '../accounts/accounts.service';
+import { readCookie, SESSION_COOKIE } from '../accounts/cookies';
 import { GameError, LobbiesService } from './lobbies.service';
 import type { GameServer, GameSocket } from './lobby';
 
@@ -16,7 +18,10 @@ const TOKEN_PATTERN = /^[0-9a-f-]{36}$/;
 // Ping rapproché : une coupure est détectée en 10 s au plus. Les messages des joueurs sont minuscules.
 @WebSocketGateway({ pingInterval: 5000, pingTimeout: 5000, maxHttpBufferSize: 10_000 })
 export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
-  constructor(private readonly lobbies: LobbiesService) {}
+  constructor(
+    private readonly lobbies: LobbiesService,
+    private readonly accounts: AccountsService,
+  ) {}
 
   afterInit(server: GameServer) {
     // Refuse les connexions sans jeton valide.
@@ -28,6 +33,18 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   handleConnection(socket: GameSocket) {
     this.lobbies.connect(socket, socket.handshake.auth.token);
+    void this.linkAccount(socket);
+  }
+
+  /** Retrouve le compte du joueur grâce au cookie de session (le navigateur l'envoie avec la connexion). */
+  private async linkAccount(socket: GameSocket) {
+    try {
+      const user = await this.accounts.userOfSession(readCookie(socket.handshake, SESSION_COOKIE));
+      socket.data.session.userId = user?.id ?? null;
+    } catch {
+      // Base indisponible : le joueur joue en invité.
+      socket.data.session.userId = null;
+    }
   }
 
   handleDisconnect(socket: GameSocket) {

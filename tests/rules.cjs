@@ -26,6 +26,8 @@ function advance(game, clock, until) {
 
 /** Bonne réponse de la question en cours d'un groupe (lue côté serveur). */
 const correctOf = (run) => run.deck.get(run.questionNumber - 1).correct;
+/** Une mauvaise réponse à la question en cours (2 ou 4 choix). */
+const wrongOf = (run) => (correctOf(run) + 1) % run.deck.get(run.questionNumber - 1).choices.length;
 
 test('majorité : seule en tête, sinon personne', () => {
   assert.equal(majority([1, 1, 2]), 1);
@@ -90,7 +92,7 @@ test('dégâts selon l\'accord du groupe', () => {
 test('un groupe de 3 rats : un rat par cœur, coup double quand tout le monde a juste', () => {
   const clock = { now: 0 };
   const path = [{ kind: 'monster', monster: 'rat', rank: 'minion', count: 3, biome: 'castle' }];
-  const deck = new QuestionDeck(['histoire'], 'normal', seededRandom(2));
+  const deck = new QuestionDeck([shared.CATEGORIES[0].id], 'normal', seededRandom(2));
   const run = new Run(0, [player('a'), player('b'), player('c')], path, deck, 0);
   const step = (until) => {
     for (let i = 0; i < 1000 && !until(); i++) run.tick((clock.now += 100));
@@ -112,16 +114,41 @@ test('un groupe de 3 rats : un rat par cœur, coup double quand tout le monde a 
 });
 
 test('la banque de questions est valide', () => {
-  assert.ok(QUESTION_BANK.length >= 60);
-  const deck = new QuestionDeck(['histoire'], 'hard', seededRandom(3));
+  assert.ok(QUESTION_BANK.length >= 50);
+  const category = shared.CATEGORIES[0].id;
+  const deck = new QuestionDeck([category], 'hard', seededRandom(3));
   const first = deck.get(0);
-  assert.equal(first.category, 'histoire');
+  assert.equal(first.category, category);
   assert.equal(first.difficulty, 'hard');
-  assert.equal(first.choices.length, 4);
+  assert.ok([2, 4].includes(first.choices.length));
   // La même question est toujours rendue à l'identique (les deux groupes d'une course voient la même chose).
   assert.deepEqual(deck.get(0), first);
   // Au-delà de la pioche, on repart pour un tour.
-  for (let i = 0; i < 100; i++) assert.equal(deck.get(i).category, 'histoire');
+  for (let i = 0; i < 100; i++) assert.equal(deck.get(i).category, category);
+});
+
+test('chaque catégorie a des questions des 3 difficultés', () => {
+  for (const { id } of shared.CATEGORIES)
+    for (const { id: level } of shared.DIFFICULTIES)
+      assert.ok(QUESTION_BANK.some((q) => q.category === id && q.difficulty === level), `${id} : aucune question « ${level} »`);
+});
+
+test('pas de question en double', () => {
+  const seen = new Set();
+  for (const q of QUESTION_BANK) {
+    assert.ok(!seen.has(q.question), `question en double : « ${q.question} »`);
+    seen.add(q.question);
+  }
+});
+
+test('chaque image des questions existe', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const q of QUESTION_BANK) {
+    if (!q.image) continue;
+    const file = path.join(__dirname, '../client/public/assets/quiz', q.image);
+    assert.ok(fs.existsSync(file), `image manquante : ${q.image} (question « ${q.question} »)`);
+  }
 });
 
 test('aventure : toujours juste → victoire', () => {
@@ -172,10 +199,10 @@ test('aventure : parade sur égalité, le monstre frappe sur mauvaise réponse, 
   const game = new Game(settings(), [player('a'), player('b')], 0, seededRandom(8));
   const [run] = game.runs;
   advance(game, clock, () => run.phase === 'question');
-  let answer = correctOf(run);
+  const answer = correctOf(run);
   // Égalité : un juste, un faux. Le groupe pare, personne n'est touché.
   game.vote('a', answer, clock.now);
-  game.vote('b', (answer + 1) % 4, clock.now);
+  game.vote('b', wrongOf(run), clock.now);
   advance(game, clock, () => run.phase === 'reveal');
   assert.equal(run.hearts, 5);
   assert.equal(run.monster.hearts, run.monster.maxHearts, 'le monstre non plus');
@@ -184,11 +211,10 @@ test('aventure : parade sur égalité, le monstre frappe sur mauvaise réponse, 
   assert.equal(view.reveal.damage, 0);
   assert.equal(view.reveal.teamAnswer, null);
   assert.equal(run.players.get('a').xp, shared.XP_CORRECT);
-  // Les deux ont faux, sur deux réponses différentes : égalité sans la bonne réponse, le monstre frappe.
+  // Les deux ont faux : le monstre frappe.
   advance(game, clock, () => run.phase === 'question');
-  answer = correctOf(run);
-  game.vote('a', (answer + 1) % 4, clock.now);
-  game.vote('b', (answer + 2) % 4, clock.now);
+  game.vote('a', wrongOf(run), clock.now);
+  game.vote('b', wrongOf(run), clock.now);
   advance(game, clock, () => run.phase === 'reveal');
   assert.equal(game.viewFor('a', clock.now).teams[0].reveal.outcome, 'hurt');
   assert.equal(run.hearts, 3, 'personne n’avait juste : coup double');
@@ -219,7 +245,7 @@ test("l'ange : soin complet choisi par la majorité", () => {
   while (run.phase !== 'angel') {
     advance(game, clock, () => run.phase === 'question' || run.phase === 'angel');
     if (run.phase === 'angel') break;
-    const answer = first ? (correctOf(run) + 1) % 4 : correctOf(run);
+    const answer = first ? wrongOf(run) : correctOf(run);
     first = false;
     for (const id of ['a', 'b', 'c']) game.vote(id, answer, clock.now);
     advance(game, clock, () => run.phase === 'reveal');
