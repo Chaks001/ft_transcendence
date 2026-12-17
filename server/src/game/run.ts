@@ -69,6 +69,8 @@ export function majority<T>(votes: (T | null)[]): T | null {
 
 export class Run {
   readonly players = new Map<string, RunPlayer>();
+  /** Joueurs partis en cours de route : ils restent dans le résultat (avec une défaite), mais ne votent plus. */
+  readonly left: RunPlayer[] = [];
   hearts = TEAM_HEARTS;
   maxHearts = TEAM_HEARTS;
   step = 0;
@@ -139,7 +141,11 @@ export class Run {
 
   /** Un joueur quitte la partie pour de bon. Un groupe vide a perdu. */
   remove(playerId: string, now: number) {
-    if (!this.players.delete(playerId)) return;
+    const player = this.players.get(playerId);
+    // Partie déjà gagnée ou perdue (animation de fin) : son résultat est acquis, il le garde.
+    if (!player || this.finished) return;
+    this.players.delete(playerId);
+    this.left.push(player);
     this.changed = true;
     if (this.players.size === 0 && !this.finished) this.setPhase('lost', now);
     else this.endEarlyIfAllVoted(now);

@@ -12,6 +12,7 @@ import {
   NAME_RULE,
   RECONNECT_GRACE_MS,
   type AngelGift,
+  type GameResult,
   type HeroId,
   type LobbySettings,
   type TeamId,
@@ -100,6 +101,7 @@ export class LobbiesService {
       settings: { mode: 'coop', categories: CATEGORIES.map((c) => c.id), difficulty: 'normal' },
       gameNumber: 0,
       game: null,
+      departed: new Map(),
       lastResult: null,
     };
     this.addPlayer(lobby, session, name);
@@ -176,12 +178,19 @@ export class LobbiesService {
     if (socket) socket.emit('lobby:state', null);
     else this.sessions.delete(session.token);
 
-    lobby.game?.abandon(playerId, Date.now());
+    const { game } = lobby;
+    if (game) {
+      game.abandon(playerId, Date.now());
+      // On retient son compte : la partie lui sera comptée (comme une défaite) quand elle se terminera.
+      lobby.departed.set(playerId, session.userId ?? null);
+    }
     const { isHost } = lobby.players.get(session)!;
     lobby.players.delete(session);
     const others = [...lobby.players.values()];
     if (others.length === 0) {
       clearInterval(lobby.loop);
+      // Le dernier joueur est parti en pleine partie : elle s'arrête ici, mais elle est quand même enregistrée.
+      if (game) this.recordGame(lobby, game.finishNow(Date.now()));
       this.lobbies.delete(lobby.code);
       this.logger.log(`Salon ${lobby.code} fermé`);
       return;
@@ -204,6 +213,7 @@ export class LobbiesService {
     lobby.game = game;
     lobby.gameNumber = ++this.gamesStarted;
     lobby.lastResult = null;
+    lobby.departed = new Map();
     // Un joueur en pleine coupure a maintenant droit au délai de reconnexion d'une partie, plus long.
     for (const [member, { connected }] of lobby.players) if (!connected) this.leaveLater(member, RECONNECT_GRACE_MS);
     lobby.loop = setInterval(() => {
@@ -212,6 +222,9 @@ export class LobbiesService {
       } catch (error) {
         // Une erreur dans une partie ne doit pas arrêter les autres : ses joueurs reviennent au menu.
         this.logger.error(`Partie ${lobby.code} interrompue`, error instanceof Error ? error.stack : error);
+        // La partie est oubliée avant les départs : un bug du serveur ne compte pas comme un abandon.
+        clearInterval(lobby.loop);
+        lobby.game = null;
         for (const member of [...lobby.players.keys()]) this.leave(member);
       }
     }, TICK_MS);
@@ -243,12 +256,18 @@ export class LobbiesService {
     clearInterval(lobby.loop);
     lobby.game = null;
     lobby.lastResult = game.result;
-    // Statistiques : enregistrées en arrière-plan, sans retarder la fin de partie.
-    const accounts = new Map([...lobby.players.keys()].map((member) => [member.playerId, member.userId ?? null]));
-    void this.stats.recordMatch({ result: game.result, settings: lobby.settings, solo: lobby.solo, accounts });
+    this.recordGame(lobby, game.result);
     for (const socket of socketsOf(lobby)) socket.emit('game:over', game.result);
     this.broadcastState(lobby);
     this.logger.log(`Partie terminée dans ${lobby.code}`);
+  }
+
+  /** Statistiques : enregistrées en arrière-plan, sans retarder la fin de partie. */
+  private recordGame(lobby: Lobby, result: GameResult) {
+    // Comptes des joueurs encore là, puis de ceux partis en cours de route.
+    const accounts = new Map(lobby.departed);
+    for (const member of lobby.players.keys()) accounts.set(member.playerId, member.userId ?? null);
+    void this.stats.recordMatch({ result, settings: lobby.settings, solo: lobby.solo, accounts });
   }
 
   /** Envoie à chaque joueur la partie telle qu'il la voit. */

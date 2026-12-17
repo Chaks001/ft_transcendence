@@ -74,6 +74,8 @@ async function main() {
   check('fin de partie', await until(() => host.result, 8000));
   check('les Lions gagnent', host.result.winner === 0);
   check('résultat : expérience des joueurs', host.result.players.every((p) => typeof p.xp === 'number'));
+  check('résultat : le joueur parti y figure, marqué « parti »', host.result.players.some((p) => p.id === third.id && p.left));
+  check('le joueur parti revient à l’accueil', third.lobby === null);
   check('retour au salon après la partie', await until(() => host.lobby.status === 'lobby'));
   check('on peut rejouer', (await host.ask('lobby:setSettings', { mode: 'coop', categories: ['morts'], difficulty: 'normal' })).ok);
 

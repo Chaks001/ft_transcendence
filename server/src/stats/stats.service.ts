@@ -54,7 +54,8 @@ export class StatsService {
   private async saveMatch({ result, settings, solo, accounts }: FinishedMatch) {
     const players = result.players.map((p) => {
       const team = result.teams.find((t) => t.team === p.team);
-      const won = team?.won ?? false;
+      // Partir avant la fin compte comme une défaite, même si le groupe gagne ensuite sans soi.
+      const won = !p.left && (team?.won ?? false);
       return {
         userId: accounts.get(p.id) ?? null,
         name: p.name,

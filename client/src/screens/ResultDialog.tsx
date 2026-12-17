@@ -63,6 +63,7 @@ export default function ResultDialog({ result }: { result: GameResult }) {
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">
                   {p.name} <span className="text-sm text-parchment/60">· {HERO_NAMES[p.hero]}</span>
+                  {p.left && <span className="ml-2 text-sm text-blood-400">a quitté la partie</span>}
                 </p>
                 <p className="text-sm text-parchment/75">
                   {p.correct} bonne{p.correct > 1 ? 's' : ''} réponse{p.correct > 1 ? 's' : ''} sur {p.answered}

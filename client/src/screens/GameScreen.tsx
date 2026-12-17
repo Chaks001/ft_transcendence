@@ -13,6 +13,7 @@ import { socket } from '../net/socket';
 import { useStore } from '../net/store';
 import { useRequest } from '../net/useRequest';
 import { playSample, playTick } from '../sound';
+import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
 import Hearts from '../ui/Hearts';
 import Sprite from '../ui/Sprite';
@@ -38,28 +39,116 @@ function useRemainingMs(team: TeamView, active: boolean): number {
 /** La partie : couloir du groupe, barre d'état, question ou ange. En course, le couloir adverse à côté. */
 export default function GameScreen() {
   const game = useStore((s) => s.game);
+  const [confirmingQuit, setConfirmingQuit] = useState(false);
+  const departures = useDepartures(game);
   if (!game) return <p className="text-gold-300">Ouverture des portes du donjon…</p>;
   const [mine, rival] = game.teams;
   return (
-    <section className="flex w-full max-w-6xl flex-col gap-4">
-      <StatusBar team={mine} game={game} />
-      <div className="panel relative mx-auto w-full max-w-[calc(56vh*2)] overflow-hidden">
-        <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
-          <GameCanvas team={mine.team} primary />
-        </Suspense>
-        <PhaseBanner team={mine} />
+    <>
+      {/* inert : pendant la confirmation, le jeu derrière ne répond plus à la souris ni au clavier. */}
+      <section className="flex w-full max-w-6xl flex-col gap-4" inert={confirmingQuit}>
+        <StatusBar team={mine} game={game} onQuit={() => setConfirmingQuit(true)} />
+        <DepartureNotices names={departures} />
+        <div className="panel relative mx-auto w-full max-w-[calc(56vh*2)] overflow-hidden">
+          <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
+            <GameCanvas team={mine.team} primary />
+          </Suspense>
+          <PhaseBanner team={mine} />
+        </div>
+        <div className={`grid gap-6 ${rival ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
+          <ActionPanel team={mine} game={game} />
+          {rival && <RivalPanel team={rival} />}
+        </div>
+      </section>
+      {confirmingQuit && <QuitDialog onCancel={() => setConfirmingQuit(false)} />}
+    </>
+  );
+}
+
+// ---------- Quitter la partie ----------
+
+/** Fenêtre de confirmation : on ne quitte pas une partie sur un clic malheureux. */
+function QuitDialog({ onCancel }: { onCancel: () => void }) {
+  const connected = useStore((s) => s.connected);
+  const solo = useStore((s) => s.lobby?.solo ?? false);
+  return (
+    // Clic sur le fond sombre : on annule.
+    <div onClick={onCancel} className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/85 p-4">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="quit-title"
+        aria-describedby="quit-text"
+        // tabIndex -1 : un clic dans la fenêtre lui donne le focus, et les touches restent donc ici.
+        tabIndex={-1}
+        // Le clic dans la fenêtre ne doit pas remonter jusqu'au fond (qui annulerait).
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          // Sans cela, les touches 1 à 4 voteraient encore dans la question derrière la fenêtre.
+          event.stopPropagation();
+          if (event.key === 'Escape') onCancel();
+        }}
+        className="panel flex max-w-md flex-col gap-4 p-6 text-center outline-none [animation:pop-in_0.2s_ease-out]"
+      >
+        <h2 id="quit-title" className="title-gothic text-5xl">
+          Quitter la partie ?
+        </h2>
+        <p id="quit-text">
+          {solo ? "L'aventure s'arrêtera ici" : 'Votre groupe continuera sans vous'} et la partie comptera comme une défaite.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3">
+          {/* Le choix sans risque a le focus : Entrée par réflexe ne fait pas quitter. */}
+          <Button autoFocus onClick={onCancel}>
+            Continuer à jouer
+          </Button>
+          <Button variant="danger" disabled={!connected} onClick={() => socket.emit('lobby:leave')}>
+            Quitter
+          </Button>
+        </div>
+        {!connected && <p className="text-sm text-blood-400">Connexion au serveur perdue : impossible de quitter proprement.</p>}
       </div>
-      <div className={`grid gap-6 ${rival ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
-        <ActionPanel team={mine} game={game} />
-        {rival && <RivalPanel team={rival} />}
-      </div>
-    </section>
+    </div>
+  );
+}
+
+/** Garde à l'écran, quelques secondes, le nom des joueurs qui viennent de quitter la partie. */
+const DEPARTURE_NOTICE_MS = 5000;
+
+function useDepartures(game: GameView | null): string[] {
+  const [names, setNames] = useState<string[]>([]);
+  // Joueurs vus dans l'état précédent (identifiant → pseudo). Un ref ne redessine pas l'écran quand il change.
+  const previous = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!game) return;
+    const current = new Map(game.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
+    const before = previous.current;
+    previous.current = current;
+    if (!before) return; // Premier état reçu : personne n'est encore parti.
+    const gone = [...before].filter(([id]) => !current.has(id) && id !== game.you.id).map(([, name]) => name);
+    if (gone.length === 0) return;
+    setNames((list) => [...list, ...gone]);
+    // Chaque message disparaît seul. Pas de nettoyage du minuteur : retirer un nom déjà retiré ne fait rien.
+    setTimeout(() => setNames((list) => list.filter((n) => !gone.includes(n))), DEPARTURE_NOTICE_MS);
+  }, [game]);
+  return names;
+}
+
+function DepartureNotices({ names }: { names: string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <div role="status" className="flex flex-col items-center gap-1">
+      {names.map((name, i) => (
+        <p key={`${name}-${i}`} className="border-2 border-ink bg-stone-900 px-3 py-1 text-sm font-semibold [animation:pop-in_0.25s_ease-out]">
+          {name} a quitté la partie
+        </p>
+      ))}
+    </div>
   );
 }
 
 // ---------- Barre d'état ----------
 
-function StatusBar({ team, game }: { team: TeamView; game: GameView }) {
+function StatusBar({ team, game, onQuit }: { team: TeamView; game: GameView; onQuit: () => void }) {
   const xp = team.players.find((p) => p.id === game.you.id)?.xp ?? 0;
   return (
     <div className="panel flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
@@ -72,6 +161,12 @@ function StatusBar({ team, game }: { team: TeamView; game: GameView }) {
         <XpBar xp={xp} />
         <span className="text-sm text-parchment/70">{xp} XP</span>
       </div>
+      {/* Pendant l'animation de fin, le résultat est acquis : l'écran de résultat, juste après, a son propre bouton. */}
+      {team.phase !== 'won' && team.phase !== 'lost' && (
+        <Button variant="danger" onClick={onQuit} className="px-3 py-1 text-base">
+          Quitter
+        </Button>
+      )}
     </div>
   );
 }

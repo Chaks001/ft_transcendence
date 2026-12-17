@@ -85,6 +85,12 @@ export class Game {
     return this.takeChanged();
   }
 
+  /** Termine la partie tout de suite (tout le monde est parti) : le résultat est calculé sans attendre la fin de l'animation. */
+  finishNow(now: number): GameResult {
+    this.result ??= this.makeResult(now);
+    return this.result;
+  }
+
   /** Vrai si un groupe a changé depuis le dernier envoi ; à appeler à chaque envoi aux joueurs. */
   takeChanged(): boolean {
     const changed = this.runs.some((run) => run.changed);
@@ -112,9 +118,10 @@ export class Game {
         step: run.step,
         pathLength: run.path.length,
       })),
-      players: this.runs.flatMap((run) =>
-        [...run.players.values()].map((p) => ({ id: p.id, name: p.name, hero: p.hero, team: run.team, xp: p.xp, correct: p.correct, answered: p.answered })),
-      ),
+      players: this.runs.flatMap((run) => [
+        ...[...run.players.values()].map((p) => ({ id: p.id, name: p.name, hero: p.hero, team: run.team, xp: p.xp, correct: p.correct, answered: p.answered, left: false })),
+        ...run.left.map((p) => ({ id: p.id, name: p.name, hero: p.hero, team: run.team, xp: p.xp, correct: p.correct, answered: p.answered, left: true })),
+      ]),
       durationMs: now - this.startedAt,
     };
   }

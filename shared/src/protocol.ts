@@ -141,7 +141,8 @@ export interface GameResult {
   /** Groupe gagnant. En aventure : 0 si le boss final est vaincu, sinon null. */
   winner: TeamId | null;
   teams: { team: TeamId; name: string; won: boolean; step: number; pathLength: number }[];
-  players: { id: string; name: string; hero: HeroId; team: TeamId; xp: number; correct: number; answered: number }[];
+  /** `left` : le joueur a quitté la partie avant la fin (elle compte comme une défaite pour lui). */
+  players: { id: string; name: string; hero: HeroId; team: TeamId; xp: number; correct: number; answered: number; left: boolean }[];
   durationMs: number;
 }
 

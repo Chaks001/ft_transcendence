@@ -209,6 +209,41 @@ test('course : un groupe vidé de ses joueurs perd', () => {
   assert.equal(game.result.winner, 0);
 });
 
+test('aventure : un joueur qui part reste dans le résultat, marqué « parti »', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings(), [player('a'), player('b')], 0, seededRandom(13));
+  game.abandon('b', 0);
+  const run = game.runs[0];
+  assert.equal(run.players.size, 1, 'b ne vote plus');
+  assert.notEqual(run.phase, 'lost', 'a continue seul');
+  game.abandon('a', 0);
+  assert.equal(run.phase, 'lost', 'groupe vide : défaite');
+  const result = game.finishNow(clock.now);
+  assert.deepEqual(result.players.map((p) => [p.id, p.left]).sort(), [['a', true], ['b', true]]);
+  assert.equal(game.finishNow(clock.now + 5000), result, 'le résultat est calculé une seule fois');
+});
+
+test('course : partir compte comme une défaite, même si son groupe gagne', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings('race'), [player('a', 0), player('b', 1), player('c', 0)], 0, seededRandom(14));
+  game.abandon('c', 0);
+  game.abandon('b', 0);
+  advance(game, clock, () => game.result);
+  assert.equal(game.result.winner, 0);
+  const left = Object.fromEntries(game.result.players.map((p) => [p.id, p.left]));
+  assert.deepEqual(left, { a: false, b: true, c: true });
+});
+
+test('partir pendant l’animation de victoire ne retire pas la victoire', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings('race'), [player('a', 0), player('b', 1)], 0, seededRandom(15));
+  game.abandon('b', 0); // les Lions (a) gagnent : leur groupe passe en « won »
+  assert.equal(game.runs[0].phase, 'won');
+  game.abandon('a', 0); // a part pendant l'animation de fin
+  advance(game, clock, () => game.result);
+  assert.equal(game.result.players.find((p) => p.id === 'a').left, false);
+});
+
 let failed = 0;
 for (const { name, fn } of tests) {
   try {
