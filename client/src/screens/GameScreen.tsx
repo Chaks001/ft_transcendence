@@ -46,16 +46,25 @@ export default function GameScreen() {
   return (
     <>
       {/* inert : pendant la confirmation, le jeu derrière ne répond plus à la souris ni au clavier. */}
-      <section className="flex w-full max-w-6xl flex-col gap-4" inert={confirmingQuit}>
+      {/* L'écran de jeu remplit la hauteur restante de la fenêtre (flex-1), sans déborder (min-h-0). */}
+      <section className="flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-4" inert={confirmingQuit}>
         <StatusBar team={mine} game={game} onQuit={() => setConfirmingQuit(true)} />
-        <DepartureNotices names={departures} />
-        <div className="panel relative mx-auto w-full max-w-[calc(56vh*2)] overflow-hidden">
-          <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
-            <GameCanvas team={mine.team} primary />
-          </Suspense>
-          <PhaseBanner team={mine} />
+        {/*
+          Le décor prend toute la place laissée par la barre d'état et le panneau du bas (flex-1), avec un minimum.
+          [container-type:size] : ses enfants peuvent se mesurer à lui (unités cqw / cqh).
+        */}
+        <div className="flex min-h-[160px] flex-1 justify-center [container-type:size]">
+          {/* Le plus grand rectangle 2:1 qui tient dans la place : largeur = min(toute la largeur, 2 × la hauteur). */}
+          <div className="panel relative h-fit w-[min(100cqw,200cqh)] overflow-hidden">
+            <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
+              <GameCanvas team={mine.team} primary />
+            </Suspense>
+            <PhaseBanner team={mine} />
+            <DepartureNotices names={departures} />
+          </div>
         </div>
-        <div className={`grid gap-6 ${rival ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
+        {/* Hauteur minimale = celle d'une question : le décor garde la même taille entre la marche et les questions. */}
+        <div className={`grid min-h-[17.5rem] shrink-0 gap-6 ${rival ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
           <ActionPanel team={mine} game={game} />
           {rival && <RivalPanel team={rival} />}
         </div>
@@ -136,7 +145,8 @@ function useDepartures(game: GameView | null): string[] {
 function DepartureNotices({ names }: { names: string[] }) {
   if (names.length === 0) return null;
   return (
-    <div role="status" className="flex flex-col items-center gap-1">
+    // Par-dessus le haut du décor : un message de passage ne doit pas pousser le reste de l'écran.
+    <div role="status" className="pointer-events-none absolute inset-x-0 top-2 flex flex-col items-center gap-1">
       {names.map((name, i) => (
         <p key={`${name}-${i}`} className="border-2 border-ink bg-stone-900 px-3 py-1 text-sm font-semibold [animation:pop-in_0.25s_ease-out]">
           {name} a quitté la partie
@@ -151,7 +161,7 @@ function DepartureNotices({ names }: { names: string[] }) {
 function StatusBar({ team, game, onQuit }: { team: TeamView; game: GameView; onQuit: () => void }) {
   const xp = team.players.find((p) => p.id === game.you.id)?.xp ?? 0;
   return (
-    <div className="panel flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
+    <div className="panel flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2">
       <div className="flex items-center gap-3">
         <span className="font-semibold text-gold-400">{game.mode === 'race' ? team.name : 'Le groupe'}</span>
         <Hearts value={team.hearts} max={team.maxHearts} />
@@ -192,7 +202,7 @@ function PathProgress({ team }: { team: TeamView }) {
             {i > 0 && <span className={`h-1 w-4 ${i <= team.step ? 'bg-gold-500' : 'bg-stone-600'}`} />}
             <span
               title={label}
-              className={`flex h-9 min-w-9 items-center justify-center border-2 border-ink px-1 text-sm font-semibold ${
+              className={`flex h-8 min-w-8 items-center justify-center border-2 border-ink px-1 text-sm font-semibold ${
                 current ? 'bg-gold-400 text-ink ring-2 ring-gold-300' : done ? 'bg-stone-600 text-parchment/60 line-through' : 'bg-stone-900 text-parchment/80'
               }`}
             >
@@ -224,7 +234,7 @@ function PhaseBanner({ team }: { team: TeamView }) {
   if (!text) return null;
   return (
     <div key={team.beat} className="pointer-events-none absolute inset-x-0 top-[12%] flex justify-center [animation:pop-in_0.35s_ease-out]">
-      <p className={`title-gothic text-center text-6xl sm:text-7xl ${tone}`}>{text}</p>
+      <p className={`title-gothic text-center text-[clamp(2.5rem,14cqh,4.5rem)] ${tone}`}>{text}</p>
     </div>
   );
 }
@@ -241,7 +251,7 @@ function ActionPanel({ team, game }: { team: TeamView; game: GameView }) {
   } else if (team.phase === 'won') text = "L'Archimage est vaincu !";
   else if (team.phase === 'lost') text = 'Plus aucun cœur…';
   return (
-    <div className="panel flex min-h-48 items-center justify-center p-6">
+    <div className="panel flex items-center justify-center p-6">
       <p className="title-gothic text-center text-5xl">{text}</p>
     </div>
   );
@@ -296,7 +306,7 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
   const votersOf = (choice: number) => (reveal ? team.players.filter((p) => reveal.votes[p.id] === choice) : []);
 
   return (
-    <div className="panel flex flex-col gap-4 p-5 sm:p-6">
+    <div className="panel flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="border-2 border-ink bg-stone-950 px-2 py-0.5 font-semibold text-gold-300">
           {category} · {difficulty}
@@ -305,38 +315,43 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
           Question {question.number} · {team.monster?.name} pose la question
         </span>
       </div>
-      <h3 className="text-2xl leading-snug font-semibold sm:text-3xl">{question.text}</h3>
-      {question.image && (
-        <img src={`/assets/quiz/${question.image}`} alt="" className="mx-auto max-h-64 max-w-full border-[3px] border-ink object-contain" />
-      )}
-      <Timer team={team} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        {question.choices.map((choice, i) => {
-          const mine = myVote === i;
-          let look = mine ? 'bg-gold-400 text-ink' : 'bg-stone-700 hover:bg-stone-600';
-          if (reveal) {
-            if (i === reveal.correct) look = 'bg-emerald-600 text-parchment';
-            else if (i === reveal.teamAnswer || mine) look = 'bg-blood-500 text-parchment';
-            else look = 'bg-stone-800 text-parchment/50';
-          }
-          const voters = votersOf(i);
-          return (
-            <button
-              key={i}
-              type="button"
-              disabled={!!reveal}
-              onClick={() => void vote(i)}
-              aria-pressed={mine}
-              className={`relative flex min-h-16 items-center gap-3 border-[3px] border-ink px-3 py-2 text-left text-lg font-semibold shadow-[0_4px_0_var(--color-ink)] transition-colors active:translate-y-1 active:shadow-none disabled:active:translate-y-0 ${look} ${
-                reveal && i === reveal.teamAnswer ? 'ring-4 ring-gold-300' : ''
-              }`}
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-ink bg-stone-950 text-gold-300">{LETTERS[i]}</span>
-              <span className="flex-1">{choice}</span>
-              {voters.length > 0 && <VoterIcons voters={voters} />}
-            </button>
-          );
-        })}
+      {/* L'image se met à droite de la question et des réponses (pas en dessous) : le panneau ne grandit presque pas. */}
+      <div className="flex gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <h3 className="text-xl leading-snug font-semibold sm:text-2xl">{question.text}</h3>
+          <Timer team={team} />
+          <div className="grid gap-2 sm:grid-cols-2">
+            {question.choices.map((choice, i) => {
+              const mine = myVote === i;
+              let look = mine ? 'bg-gold-400 text-ink' : 'bg-stone-700 hover:bg-stone-600';
+              if (reveal) {
+                if (i === reveal.correct) look = 'bg-emerald-600 text-parchment';
+                else if (i === reveal.teamAnswer || mine) look = 'bg-blood-500 text-parchment';
+                else look = 'bg-stone-800 text-parchment/50';
+              }
+              const voters = votersOf(i);
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  disabled={!!reveal}
+                  onClick={() => void vote(i)}
+                  aria-pressed={mine}
+                  className={`relative flex min-h-14 items-center gap-3 border-[3px] border-ink px-3 py-1.5 text-left text-lg font-semibold shadow-[0_4px_0_var(--color-ink)] transition-colors active:translate-y-1 active:shadow-none disabled:active:translate-y-0 ${look} ${
+                    reveal && i === reveal.teamAnswer ? 'ring-4 ring-gold-300' : ''
+                  }`}
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-ink bg-stone-950 text-gold-300">{LETTERS[i]}</span>
+                  <span className="flex-1">{choice}</span>
+                  {voters.length > 0 && <VoterIcons voters={voters} />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        {question.image && (
+          <img src={`/assets/quiz/${question.image}`} alt="" className="max-h-56 w-auto max-w-[30%] self-center border-[3px] border-ink object-contain" />
+        )}
       </div>
       <VoteStatus team={team} reveal={!!reveal} />
       <ErrorMessage error={error} />
@@ -380,8 +395,8 @@ function AngelPanel({ team, game }: { team: TeamView; game: GameView }) {
   }
 
   return (
-    <div className="panel flex flex-col gap-4 p-5 sm:p-6">
-      <h3 className="title-gothic text-5xl">Un ange vous offre son aide</h3>
+    <div className="panel flex flex-col gap-3 p-4">
+      <h3 className="title-gothic text-4xl">Un ange vous offre son aide</h3>
       <p className="text-parchment/80">Choisissez ensemble son cadeau. En cas d'égalité, l'ange décide.</p>
       {!revealing && <Timer team={team} />}
       <div className="grid gap-3 sm:grid-cols-2">
