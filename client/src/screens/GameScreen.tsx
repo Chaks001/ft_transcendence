@@ -10,7 +10,7 @@ import {
   type TeamView,
 } from '@quiz/shared';
 import { socket } from '../net/socket';
-import { useStore } from '../net/store';
+import { useSolo, useStore } from '../net/store';
 import { useRequest } from '../net/useRequest';
 import { playSample, playTick } from '../sound';
 import Button from '../ui/Button';
@@ -79,7 +79,7 @@ export default function GameScreen() {
 /** Fenêtre de confirmation : on ne quitte pas une partie sur un clic malheureux. */
 function QuitDialog({ onCancel }: { onCancel: () => void }) {
   const connected = useStore((s) => s.connected);
-  const solo = useStore((s) => s.lobby?.solo ?? false);
+  const solo = useSolo();
   return (
     // Clic sur le fond sombre : on annule.
     <div onClick={onCancel} className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/85 p-4">
@@ -160,10 +160,14 @@ function DepartureNotices({ names }: { names: string[] }) {
 
 function StatusBar({ team, game, onQuit }: { team: TeamView; game: GameView; onQuit: () => void }) {
   const xp = team.players.find((p) => p.id === game.you.id)?.xp ?? 0;
+  const solo = useSolo();
+  let label = 'Le groupe';
+  if (game.mode === 'race') label = team.name;
+  else if (solo) label = 'Vos cœurs';
   return (
     <div className="panel flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2">
       <div className="flex items-center gap-3">
-        <span className="font-semibold text-gold-400">{game.mode === 'race' ? team.name : 'Le groupe'}</span>
+        <span className="font-semibold text-gold-400">{label}</span>
         <Hearts value={team.hearts} max={team.maxHearts} />
       </div>
       <PathProgress team={team} />
@@ -217,6 +221,7 @@ function PathProgress({ team }: { team: TeamView }) {
 
 /** Grand message au milieu du couloir : résultat d'un vote, victoire, défaite. */
 function PhaseBanner({ team }: { team: TeamView }) {
+  const solo = useSolo();
   let text: string | null = null;
   let tone = 'text-gold-400';
   if (team.phase === 'reveal' && team.reveal) {
@@ -224,11 +229,14 @@ function PhaseBanner({ team }: { team: TeamView }) {
     if (outcome === 'hit') text = killed ? `${team.monster?.name ?? 'Le monstre'} est vaincu !` : 'Bonne réponse !';
     else {
       tone = 'text-blood-400';
-      text = teamAnswer === null ? (Object.values(team.reveal.votes).every((v) => v === null) ? 'Personne n’a répondu…' : 'Pas de majorité !') : 'Mauvaise réponse !';
+      // Seul, il n'y a jamais d'égalité : pas de réponse veut dire que le temps est écoulé.
+      if (teamAnswer !== null) text = 'Mauvaise réponse !';
+      else if (solo) text = 'Temps écoulé…';
+      else text = Object.values(team.reveal.votes).every((v) => v === null) ? 'Personne n’a répondu…' : 'Pas de majorité !';
     }
   } else if (team.phase === 'won') text = 'Victoire !';
   else if (team.phase === 'lost') {
-    text = 'Le groupe est tombé…';
+    text = solo ? 'Le donjon l’emporte…' : 'Le groupe est tombé…';
     tone = 'text-blood-400';
   } else if (team.phase === 'angelReveal' && team.angelGift) text = ANGEL_GIFTS[team.angelGift].name + ' !';
   if (!text) return null;
@@ -242,9 +250,11 @@ function PhaseBanner({ team }: { team: TeamView }) {
 // ---------- Question, ange, marche ----------
 
 function ActionPanel({ team, game }: { team: TeamView; game: GameView }) {
+  // Un hook s'appelle toujours avant les `return` anticipés (règle des hooks).
+  const solo = useSolo();
   if ((team.phase === 'question' || team.phase === 'reveal') && team.question) return <QuestionPanel team={team} game={game} />;
   if (team.phase === 'angel' || team.phase === 'angelReveal') return <AngelPanel team={team} game={game} />;
-  let text = 'Le groupe avance dans le couloir…';
+  let text = solo ? 'Vous avancez dans le couloir…' : 'Le groupe avance dans le couloir…';
   if (team.phase === 'walk') {
     const step = team.path[team.step];
     text = step.kind === 'angel' ? 'Une lumière brille au bout du couloir…' : `${team.monster?.name ?? 'Un monstre'} approche !`;
@@ -387,6 +397,7 @@ function AngelPanel({ team, game }: { team: TeamView; game: GameView }) {
   const revealing = team.phase === 'angelReveal';
   const myVote = game.you.angelVote;
   const { send, error } = useRequest();
+  const solo = useSolo();
 
   async function vote(gift: AngelGift) {
     if (revealing || gift === myVote) return;
@@ -397,7 +408,9 @@ function AngelPanel({ team, game }: { team: TeamView; game: GameView }) {
   return (
     <div className="panel flex flex-col gap-3 p-4">
       <h3 className="title-gothic text-4xl">Un ange vous offre son aide</h3>
-      <p className="text-parchment/80">Choisissez ensemble son cadeau. En cas d'égalité, l'ange décide.</p>
+      <p className="text-parchment/80">
+        {solo ? "Choisissez son cadeau. Sans réponse, l'ange décide pour vous." : "Choisissez ensemble son cadeau. En cas d'égalité, l'ange décide."}
+      </p>
       {!revealing && <Timer team={team} />}
       <div className="grid gap-3 sm:grid-cols-2">
         {(Object.keys(ANGEL_GIFTS) as AngelGift[]).map((gift) => {

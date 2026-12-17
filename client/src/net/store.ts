@@ -58,5 +58,10 @@ export function useStore<T>(selector: (s: ClientState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
 
+/** Vrai dans une aventure en solo : les textes parlent alors au joueur, pas à « un groupe ». */
+export function useSolo(): boolean {
+  return useStore((s) => s.lobby?.solo ?? false);
+}
+
 // En développement seulement : accès au store depuis la console pour déboguer.
 if (import.meta.env.DEV) Object.assign(window, { __store: { getState, setState } });
