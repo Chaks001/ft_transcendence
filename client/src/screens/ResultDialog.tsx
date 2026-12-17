@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { HERO_NAMES, type GameResult } from '@quiz/shared';
 import { closeResult, socket } from '../net/socket';
-import { hasWon, useStore } from '../net/store';
+import { hasWon, useSolo, useStore } from '../net/store';
 import { playDefeat } from '../sound';
 import Button from '../ui/Button';
 import Confetti from '../ui/Confetti';
@@ -12,6 +12,7 @@ import XpBar from '../ui/XpBar';
 export default function ResultDialog({ result }: { result: GameResult }) {
   const playerId = useStore((s) => s.playerId);
   const won = hasWon(result, playerId);
+  const solo = useSolo();
   const minutes = Math.floor(result.durationMs / 60_000);
   const seconds = Math.round((result.durationMs % 60_000) / 1000);
 
@@ -22,6 +23,7 @@ export default function ResultDialog({ result }: { result: GameResult }) {
 
   const title = won ? 'Victoire !' : 'Défaite…';
   let subtitle = won ? "L'Archimage est vaincu. Le donjon vous appartient." : 'Le groupe est tombé dans le donjon.';
+  if (solo && !won) subtitle = 'Le donjon a eu raison de vous.';
   if (result.mode === 'race') {
     const winner = result.teams.find((t) => t.won);
     subtitle = winner ? `${winner.name} remportent la course.` : 'Aucun groupe ne remporte la course.';
