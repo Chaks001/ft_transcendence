@@ -26,11 +26,15 @@ export default function App() {
   else screen = <Lobby lobby={lobby} />;
   const showResult = !!lobby && !!result && !kicked;
 
+  // En partie, la page fait exactement la hauteur de la fenêtre : tout est visible sans faire défiler.
+  // min-h : sur un écran vraiment trop petit, on accepte de faire défiler plutôt que de tout écraser.
+  const layout = playing ? 'h-dvh min-h-[640px] gap-3 pt-2 pb-4' : 'min-h-screen gap-6 py-4';
+
   return (
-    <main className="dungeon-bg flex min-h-screen flex-col items-center gap-6 px-4 py-4 text-parchment sm:px-8">
+    <main className={`dungeon-bg flex flex-col items-center px-4 text-parchment sm:px-8 ${layout}`}>
       {/* Sous une fenêtre, le reste de la page ne répond plus (ni à la souris, ni au clavier). */}
       <div className="contents" inert={kicked || showResult}>
-        <Header showTitle={!!lobby || !!accountPage} showAccount={!lobby} />
+        <Header showTitle={!!lobby || !!accountPage} showAccount={!lobby} compact={playing} />
         <Notice />
         {screen}
       </div>
@@ -97,18 +101,18 @@ function AccountButton() {
   );
 }
 
-/** Titre, compte, boutons du son et de la musique, état de la connexion. */
-function Header({ showTitle, showAccount }: { showTitle: boolean; showAccount: boolean }) {
+/** Titre, compte, boutons du son et de la musique, état de la connexion. `compact` : version réduite pendant la partie. */
+function Header({ showTitle, showAccount, compact }: { showTitle: boolean; showAccount: boolean; compact: boolean }) {
   const connected = useStore((s) => s.connected);
   const ping = useStore((s) => s.ping);
   const [muted, setMutedState] = useState(isMuted);
   const [musicOff, setMusicOffState] = useState(isMusicOff);
 
   return (
-    <header className="flex w-full max-w-6xl flex-wrap items-center justify-between gap-3">
+    <header className="flex w-full max-w-6xl shrink-0 flex-wrap items-center justify-between gap-3">
       {/* Sur l'accueil, le grand titre suffit. */}
-      <h1 className={`title-gothic text-4xl ${showTitle ? '' : 'invisible'}`}>Le Donjon du Savoir</h1>
-      <div className="flex flex-wrap items-center gap-3 text-sm">
+      <h1 className={`title-gothic ${compact ? 'text-2xl' : 'text-4xl'} ${showTitle ? '' : 'invisible'}`}>Le Donjon du Savoir</h1>
+      <div className={`flex flex-wrap items-center gap-3 ${compact ? 'text-xs' : 'text-sm'}`}>
         {showAccount && (
           <>
             <LeaderboardButton />
