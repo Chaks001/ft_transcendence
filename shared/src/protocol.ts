@@ -103,6 +103,12 @@ export interface TeamPlayerView {
   xp: number;
 }
 
+/**
+ * Comment un groupe a gagné : il a vaincu l'Archimage (« boss »), ou, en course, le groupe adverse est tombé
+ * (plus de cœurs) ou a quitté la partie.
+ */
+export type Victory = 'boss' | 'rivalFell' | 'rivalLeft';
+
 /** Un groupe tel que le voit un joueur. Les questions et les votes d'un groupe adverse ne sont pas envoyés. */
 export interface TeamView {
   team: TeamId;
@@ -114,6 +120,8 @@ export interface TeamView {
   /** Étape en cours dans `path`. */
   step: number;
   phase: Phase;
+  /** Si le groupe a gagné : comment (null sinon). */
+  victory: Victory | null;
   /** Temps restant et durée totale de l'étape, en ms. */
   phaseRemainingMs: number;
   phaseDurationMs: number;
@@ -141,7 +149,7 @@ export interface GameResult {
   mode: Mode;
   /** Groupe gagnant. En aventure : 0 si le boss final est vaincu, sinon null. */
   winner: TeamId | null;
-  teams: { team: TeamId; name: string; won: boolean; step: number; pathLength: number }[];
+  teams: { team: TeamId; name: string; won: boolean; victory: Victory | null; step: number; pathLength: number }[];
   /** `left` : le joueur a quitté la partie avant la fin (elle compte comme une défaite pour lui). */
   players: { id: string; name: string; hero: HeroId; team: TeamId; xp: number; correct: number; answered: number; left: boolean }[];
   durationMs: number;

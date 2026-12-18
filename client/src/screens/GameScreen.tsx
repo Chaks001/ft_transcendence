@@ -8,6 +8,7 @@ import {
   type PathStep,
   type TeamPlayerView,
   type TeamView,
+  type Victory,
 } from '@quiz/shared';
 import { socket } from '../net/socket';
 import { useSolo, useStore } from '../net/store';
@@ -249,6 +250,13 @@ function PhaseBanner({ team }: { team: TeamView }) {
 
 // ---------- Question, ange, marche ----------
 
+/** Texte de victoire : l'Archimage n'est vaincu que si le groupe l'a vraiment affronté. */
+const VICTORY_TEXT: Record<Victory, string> = {
+  boss: "L'Archimage est vaincu !",
+  rivalFell: 'Victoire ! Vos rivaux sont tombés.',
+  rivalLeft: 'Victoire ! Vos rivaux ont quitté la partie.',
+};
+
 function ActionPanel({ team, game }: { team: TeamView; game: GameView }) {
   // Un hook s'appelle toujours avant les `return` anticipés (règle des hooks).
   const solo = useSolo();
@@ -258,7 +266,7 @@ function ActionPanel({ team, game }: { team: TeamView; game: GameView }) {
   if (team.phase === 'walk') {
     const step = team.path[team.step];
     text = step.kind === 'angel' ? 'Une lumière brille au bout du couloir…' : `${team.monster?.name ?? 'Un monstre'} approche !`;
-  } else if (team.phase === 'won') text = "L'Archimage est vaincu !";
+  } else if (team.phase === 'won') text = VICTORY_TEXT[team.victory ?? 'boss'];
   else if (team.phase === 'lost') text = 'Plus aucun cœur…';
   return (
     <div className="panel flex items-center justify-center p-6">
