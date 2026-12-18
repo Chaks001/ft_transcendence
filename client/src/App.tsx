@@ -37,7 +37,8 @@ export default function App() {
     <main className={`dungeon-bg flex flex-col items-center px-4 text-parchment sm:px-8 ${layout}`}>
       {/* Sous une fenêtre, le reste de la page ne répond plus (ni à la souris, ni au clavier). */}
       <div className="contents" inert={kicked || showResult}>
-        <Header showTitle={!!lobby || !!accountPage} showAccount={!lobby} compact={playing} />
+        {/* Le titre ramène à l'accueil depuis les pages du compte ; dans un salon ou en partie, il reste du texte (on en sort avec « Quitter »). */}
+        <Header showTitle={!!lobby || !!accountPage} titleLinksHome={!lobby && !!accountPage} showAccount={!lobby} compact={playing} />
         <Notice />
         {screen}
         {/* Pas de chat pendant une partie : le vote doit rester secret. Les messages reçus attendent, avec leur badge. */}
@@ -125,7 +126,17 @@ function AccountButton() {
 }
 
 /** Titre, compte, boutons du son et de la musique, état de la connexion. `compact` : version réduite pendant la partie. */
-function Header({ showTitle, showAccount, compact }: { showTitle: boolean; showAccount: boolean; compact: boolean }) {
+function Header({
+  showTitle,
+  titleLinksHome,
+  showAccount,
+  compact,
+}: {
+  showTitle: boolean;
+  titleLinksHome: boolean;
+  showAccount: boolean;
+  compact: boolean;
+}) {
   const connected = useStore((s) => s.connected);
   const ping = useStore((s) => s.ping);
   const [muted, setMutedState] = useState(isMuted);
@@ -134,7 +145,16 @@ function Header({ showTitle, showAccount, compact }: { showTitle: boolean; showA
   return (
     <header className="flex w-full max-w-6xl shrink-0 flex-wrap items-center justify-between gap-3">
       {/* Sur l'accueil, le grand titre suffit. */}
-      <h1 className={`title-gothic ${compact ? 'text-2xl' : 'text-4xl'} ${showTitle ? '' : 'invisible'}`}>Le Donjon du Savoir</h1>
+      <h1 className={`title-gothic ${compact ? 'text-2xl' : 'text-4xl'} ${showTitle ? '' : 'invisible'}`}>
+        {titleLinksHome ? (
+          // Un vrai bouton : utilisable au clavier (Tab, puis Entrée), annoncé par les lecteurs d'écran.
+          <button type="button" onClick={() => openAccountPage(null)} title="Retour à l’accueil" className="cursor-pointer hover:text-parchment focus:outline-none focus-visible:ring-4 focus-visible:ring-gold-300">
+            Le Donjon du Savoir
+          </button>
+        ) : (
+          'Le Donjon du Savoir'
+        )}
+      </h1>
       <div className={`flex flex-wrap items-center gap-3 ${compact ? 'text-xs' : 'text-sm'}`}>
         {showAccount && (
           <>
