@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { loadAccount } from './net/account';
+import { startFriends } from './net/friends';
 import { startConnection } from './net/socket';
 import { startSoundtrack } from './sound/soundtrack';
 
+startFriends();
 void startConnection();
 void loadAccount();
 startSoundtrack();

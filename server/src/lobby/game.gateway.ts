@@ -6,6 +6,7 @@ import { OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessa
 import { ANGEL_GIFTS, type AngelGift, type ClientToServerEvents, type HeroId, type LobbySettings, type Reply } from '@quiz/shared';
 import { AccountsService } from '../accounts/accounts.service';
 import { readCookie, SESSION_COOKIE } from '../accounts/cookies';
+import { FriendsService } from '../friends/friends.service';
 import { GameError, LobbiesService } from './lobbies.service';
 import type { GameServer, GameSocket } from './lobby';
 
@@ -21,6 +22,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   constructor(
     private readonly lobbies: LobbiesService,
     private readonly accounts: AccountsService,
+    private readonly friends: FriendsService,
   ) {}
 
   afterInit(server: GameServer) {
@@ -36,11 +38,16 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     void this.linkAccount(socket);
   }
 
-  /** Retrouve le compte du joueur grâce au cookie de session (le navigateur l'envoie avec la connexion). */
+  /**
+   * Retrouve le compte du joueur grâce au cookie de session (le navigateur l'envoie avec la connexion),
+   * et le marque en ligne pour ses amis.
+   */
   private async linkAccount(socket: GameSocket) {
     try {
       const user = await this.accounts.userOfSession(readCookie(socket.handshake, SESSION_COOKIE));
       socket.data.session.userId = user?.id ?? null;
+      // L'onglet a pu se fermer pendant la lecture du compte : il ne faut pas le compter en ligne.
+      if (user && socket.connected) await this.friends.connected(user.id, socket);
     } catch {
       // Base indisponible : le joueur joue en invité.
       socket.data.session.userId = null;
@@ -49,6 +56,8 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   handleDisconnect(socket: GameSocket) {
     this.lobbies.disconnect(socket, socket.data.session);
+    // Base indisponible : ses amis ne sont pas prévenus, ce n'est pas grave.
+    this.friends.disconnected(socket).catch(() => {});
   }
 
   // La valeur retournée par chaque méthode est la réponse envoyée au client (l'« accusé de réception »).
