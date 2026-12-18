@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { NAME_MAX_LENGTH, type PublicUser } from '@quiz/shared';
 import { openPlayer } from '../net/account';
-import { acceptRequest, removeFriend, sendRequest, useFriends } from '../net/friends';
+import { openChat } from '../net/chat';
+import { acceptRequest, removeFriend, sendRequest, unblockPlayer, useFriends } from '../net/friends';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
@@ -93,6 +94,11 @@ export default function Friends() {
         )}
         {list.friends.map((friend) => (
           <Row key={friend.id} user={friend} online={friend.online}>
+            {confirming !== friend.id && (
+              <Button className={SMALL} onClick={() => openChat(friend.id)}>
+                Message{friend.unread > 0 && <span className="ml-1 bg-blood-500 px-1 text-parchment">{friend.unread}</span>}
+              </Button>
+            )}
             {confirming === friend.id ? (
               <>
                 <span className="text-sm">Retirer {friend.username} ?</span>
@@ -127,6 +133,18 @@ export default function Friends() {
               <span className="text-sm text-parchment/70">En attente</span>
               <Button variant="secondary" className={SMALL} disabled={pending} onClick={() => act(() => removeFriend(user.id))}>
                 Annuler
+              </Button>
+            </Row>
+          ))}
+        </Section>
+      )}
+
+      {list.blocked.length > 0 && (
+        <Section title={`Joueurs bloqués (${list.blocked.length})`}>
+          {list.blocked.map((user) => (
+            <Row key={user.id} user={user}>
+              <Button variant="secondary" className={SMALL} disabled={pending} onClick={() => act(() => unblockPlayer(user.id))}>
+                Débloquer
               </Button>
             </Row>
           ))}

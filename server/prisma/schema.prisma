@@ -34,6 +34,11 @@ model User {
   friendsAsked    Friendship[] @relation("asker")
   /// Demandes d'ami reçues par ce compte (acceptées ou non).
   friendsAskedBy  Friendship[] @relation("asked")
+  messagesSent     Message[] @relation("sender")
+  messagesReceived Message[] @relation("receiver")
+  /// Joueurs que ce compte a bloqués, et ceux qui l'ont bloqué.
+  blocking         Block[]   @relation("blocker")
+  blockedBy        Block[]   @relation("blocked")
 }
 
 /// Un lien d'amitié entre deux comptes : d'abord une demande (accepted = false), puis une amitié une fois acceptée.
@@ -117,4 +122,37 @@ model Achievement {
   unlockedAt DateTime @default(now())
 
   @@id([userId, code])
+}
+
+/// Un message privé entre deux amis, ou une invitation dans un salon.
+model Message {
+  id         Int       @id @default(autoincrement())
+  sender     User      @relation("sender", fields: [senderId], references: [id], onDelete: Cascade)
+  senderId   Int
+  receiver   User      @relation("receiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  receiverId Int
+  /// Texte du message (500 caractères au plus). Vide pour une invitation.
+  text       String
+  /// Code du salon, si c'est une invitation à jouer.
+  invite     String?
+  sentAt     DateTime  @default(now())
+  /// Quand le destinataire l'a lu (vide : pas encore lu).
+  readAt     DateTime?
+
+  /// Une conversation, dans l'ordre : messages d'un expéditeur à un destinataire, par date.
+  @@index([senderId, receiverId, sentAt])
+  /// Messages non lus d'un compte.
+  @@index([receiverId, readAt])
+}
+
+/// Un blocage : le joueur bloqué ne peut plus écrire à celui qui l'a bloqué, ni lui demander d'être ami.
+model Block {
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockerId Int
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  blockedId Int
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
 }

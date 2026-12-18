@@ -3,6 +3,7 @@
 // de l'autre côté, au lieu de provoquer un bug silencieux.
 
 import type { AngelGift, CategoryId, Difficulty, HeroId, Mode, MonsterId, MonsterRank, TeamId } from './rules';
+import type { ChatMessage } from './chat';
 
 // ---------- Salon ----------
 
@@ -158,6 +159,12 @@ export interface ServerToClientEvents {
   'game:over': (result: GameResult) => void;
   /** Les amis ou les demandes du compte ont changé (ou un ami s'est connecté) : le client recharge GET /api/friends. */
   'friends:changed': () => void;
+  /** Un message privé, envoyé ou reçu (l'expéditeur le reçoit aussi, dans tous ses onglets). */
+  'chat:message': (message: ChatMessage) => void;
+  /** `by` a lu tous les messages qu'on lui a envoyés jusqu'à `at`. */
+  'chat:read': (payload: { by: number; at: string }) => void;
+  /** `from` est en train d'écrire au compte. */
+  'chat:typing': (payload: { from: number }) => void;
 }
 
 /** Ce que le client envoie au serveur. */
@@ -175,4 +182,12 @@ export interface ClientToServerEvents {
   /** Vote pour une réponse (0 à 3), modifiable jusqu'à la fin du temps. */
   'game:vote': (choice: number, ack: Ack) => void;
   'game:angelVote': (gift: AngelGift, ack: Ack) => void;
+  /** Message privé à un ami (compte connecté). */
+  'chat:send': (payload: { to: number; text: string }, ack: Ack) => void;
+  /** Invite un ami dans le salon où l'on attend. */
+  'chat:invite': (payload: { to: number }, ack: Ack) => void;
+  /** Le compte a lu les messages de cet ami. */
+  'chat:read': (payload: { from: number }) => void;
+  /** Le compte est en train d'écrire à cet ami (envoyé au plus toutes les 2 s). */
+  'chat:typing': (payload: { to: number }) => void;
 }

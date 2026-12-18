@@ -31,23 +31,36 @@ export class FriendsService {
 
   // ---------- Liste ----------
 
-  /** Amis (en ligne d'abord) et demandes en attente, dans les deux sens. */
+  /** Amis (en ligne d'abord, avec leurs messages non lus), demandes en attente et joueurs bloqués. */
   async list(userId: number): Promise<FriendsList> {
-    const rows = await this.prisma.friendship.findMany({
-      where: { OR: [{ askerId: userId }, { askedId: userId }] },
-      include: { asker: { select: PUBLIC }, asked: { select: PUBLIC } },
-    });
-    const list: FriendsList = { friends: [], received: [], sent: [] };
+    const [rows, unread, blocks] = await Promise.all([
+      this.prisma.friendship.findMany({
+        where: { OR: [{ askerId: userId }, { askedId: userId }] },
+        include: { asker: { select: PUBLIC }, asked: { select: PUBLIC } },
+      }),
+      // Une ligne par expéditeur : combien de ses messages n'ont pas été lus.
+      this.prisma.message.groupBy({ by: ['senderId'], where: { receiverId: userId, readAt: null }, _count: { _all: true } }),
+      this.prisma.block.findMany({ where: { blockerId: userId }, include: { blocked: { select: PUBLIC } } }),
+    ]);
+    const unreadOf = new Map(unread.map((u) => [u.senderId, u._count._all]));
+    const list: FriendsList = { friends: [], received: [], sent: [], blocked: blocks.map((b) => toPublic(b.blocked)) };
     for (const row of rows) {
       const mine = row.askerId === userId;
       const other = toPublic(mine ? row.asked : row.asker);
-      if (row.accepted) list.friends.push({ ...other, online: this.presence.isOnline(other.id) });
+      if (row.accepted) list.friends.push({ ...other, online: this.presence.isOnline(other.id), unread: unreadOf.get(other.id) ?? 0 });
       else (mine ? list.sent : list.received).push(other);
     }
     list.friends.sort((a, b) => Number(b.online) - Number(a.online) || byName(a, b));
     list.received.sort(byName);
     list.sent.sort(byName);
+    list.blocked.sort(byName);
     return list;
+  }
+
+  /** Vrai si les deux comptes sont amis (une demande pas encore acceptée ne compte pas). */
+  async areFriends(a: number, b: number): Promise<boolean> {
+    const link = await this.linkBetween(a, b);
+    return link?.accepted ?? false;
   }
 
   // ---------- Actions (le contrôleur renvoie ensuite la liste à jour) ----------
@@ -59,6 +72,10 @@ export class FriendsService {
     const other = username.length > NAME_MAX_LENGTH ? null : await this.prisma.user.findUnique({ where: { usernameKey: username.toLowerCase() } });
     if (!other) throw new FriendsError(`Aucun joueur ne s’appelle « ${username} ».`);
     if (other.id === userId) throw new FriendsError('C’est votre propre pseudo !');
+    const block = await this.blockBetween(userId, other.id);
+    if (block?.blockerId === userId) throw new FriendsError(`Vous avez bloqué ${other.username}. Débloquez-le d’abord.`);
+    // On ne dit pas qu'il nous a bloqués : ce serait révéler un choix qui le regarde.
+    if (block) throw new FriendsError(`Impossible d’envoyer une demande à ${other.username}.`);
 
     const link = await this.linkBetween(userId, other.id);
     if (link?.accepted) throw new FriendsError(`${other.username} est déjà votre ami.`);
@@ -73,7 +90,7 @@ export class FriendsService {
       // Double clic : la même demande vient d'être enregistrée.
       if ((e as { code?: unknown } | null)?.code !== 'P2002') throw e;
     }
-    this.presence.notify([userId, other.id], 'friends:changed');
+    this.presence.notify([userId, other.id]);
   }
 
   /** Accepte une demande reçue. */
@@ -83,7 +100,7 @@ export class FriendsService {
       data: { accepted: true, acceptedAt: new Date() },
     });
     if (count === 0) throw new FriendsError('Cette demande n’existe plus.');
-    this.presence.notify([userId, otherId], 'friends:changed');
+    this.presence.notify([userId, otherId]);
   }
 
   /** Retire un ami, refuse une demande reçue ou annule une demande envoyée : le lien disparaît, dans les deux sens. */
@@ -91,7 +108,33 @@ export class FriendsService {
     await this.prisma.friendship.deleteMany({
       where: { OR: [{ askerId: userId, askedId: otherId }, { askerId: otherId, askedId: userId }] },
     });
-    this.presence.notify([userId, otherId], 'friends:changed');
+    this.presence.notify([userId, otherId]);
+  }
+
+  /**
+   * Bloque un joueur : l'amitié et les demandes entre les deux disparaissent, et il ne peut plus écrire ni redemander.
+   * Les deux suppressions et l'ajout se font dans une transaction : tout ou rien.
+   */
+  async block(userId: number, otherId: number) {
+    if (otherId === userId) throw new FriendsError('Vous ne pouvez pas vous bloquer vous-même.');
+    if (!(await this.prisma.user.findUnique({ where: { id: otherId }, select: { id: true } }))) throw new FriendsError('Joueur inconnu.');
+    await this.prisma.$transaction([
+      this.prisma.friendship.deleteMany({
+        where: { OR: [{ askerId: userId, askedId: otherId }, { askerId: otherId, askedId: userId }] },
+      }),
+      this.prisma.block.upsert({
+        where: { blockerId_blockedId: { blockerId: userId, blockedId: otherId } },
+        create: { blockerId: userId, blockedId: otherId },
+        update: {},
+      }),
+    ]);
+    this.presence.notify([userId, otherId]);
+  }
+
+  /** Débloque un joueur. Il redevient un inconnu : pour être amis, il faut une nouvelle demande. */
+  async unblock(userId: number, otherId: number) {
+    await this.prisma.block.deleteMany({ where: { blockerId: userId, blockedId: otherId } });
+    this.presence.notify([userId]);
   }
 
   // ---------- Statut en ligne (appelé par le gateway) ----------
@@ -112,7 +155,7 @@ export class FriendsService {
       where: { accepted: true, OR: [{ askerId: userId }, { askedId: userId }] },
       select: { askerId: true, askedId: true },
     });
-    this.presence.notify(rows.map((r) => (r.askerId === userId ? r.askedId : r.askerId)), 'friends:changed');
+    this.presence.notify(rows.map((r) => (r.askerId === userId ? r.askedId : r.askerId)));
   }
 
   // ---------- Profil public ----------
@@ -139,10 +182,17 @@ export class FriendsService {
 
   private async relation(viewerId: number, playerId: number): Promise<Relation> {
     if (viewerId === playerId) return 'self';
+    if (await this.prisma.block.findUnique({ where: { blockerId_blockedId: { blockerId: viewerId, blockedId: playerId } } })) return 'blocked';
     const link = await this.linkBetween(viewerId, playerId);
     if (!link) return 'none';
     if (link.accepted) return 'friend';
     return link.askerId === viewerId ? 'sent' : 'received';
+  }
+
+  /** Le blocage entre deux comptes, dans un sens ou dans l'autre. S'ils se sont bloqués tous les deux, celui de `a`. */
+  private async blockBetween(a: number, b: number) {
+    const blocks = await this.prisma.block.findMany({ where: { OR: [{ blockerId: a, blockedId: b }, { blockerId: b, blockedId: a }] } });
+    return blocks.find((x) => x.blockerId === a) ?? blocks[0] ?? null;
   }
 
   /** Le lien entre deux comptes, dans un sens ou dans l'autre (il n'y en a qu'un). */

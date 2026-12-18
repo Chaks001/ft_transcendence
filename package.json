@@ -12,6 +12,6 @@
     "dev:client": "npm run dev -w client",
     "build": "npm run build:shared && npm run build -w server && npm run build -w client",
     "test": "npm run build:shared && npm run build -w server && node tests/rules.cjs && node tests/accounts.cjs && node tests/stats.cjs",
-    "test:e2e": "node tests/e2e.cjs && node tests/friends.cjs"
+    "test:e2e": "node tests/e2e.cjs && node tests/friends.cjs && node tests/chat.cjs"
   }
 }

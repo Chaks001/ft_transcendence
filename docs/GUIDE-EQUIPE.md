@@ -30,6 +30,8 @@ Pour essayer à plusieurs sans réunir l'équipe : créez un salon dans le navig
 | Changer les tables de la base | `server/prisma/schema.prisma` (voir « Comptes et base de données ») |
 | Changer les comptes (inscription, connexion, avatar, 42) | `server/src/accounts/`, `client/src/screens/Account.tsx` |
 | Ajouter un succès, changer un classement | `shared/src/stats.ts` (liste et règles), écran : `client/src/screens/Stats.tsx` |
+| Changer les amis, le blocage, les profils publics | `server/src/friends/`, `client/src/screens/Friends.tsx`, `Player.tsx` |
+| Changer le chat privé | `server/src/chat/`, `shared/src/chat.ts`, `client/src/net/chat.ts`, `client/src/screens/Chat.tsx` |
 
 Dans `client/public/assets/decor/`, six images ne sont pas encore utilisées : `coin`, `chest_full_open`, `flask_big_red`, `flask_big_blue`, `crate` et `skull`. Elles sont gardées pour les règles prévues (pièces, marchand, coffres, potions, décor).
 
@@ -85,11 +87,20 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 - **Temps réel** : quand la liste change ou qu'un ami se connecte ou se déconnecte, le serveur envoie `friends:changed` aux comptes concernés ; le client recharge `GET /api/friends` (`client/src/net/friends.ts`).
 - **API** : `GET /api/friends`, `POST /api/friends { username }`, `POST /api/friends/:id/accept`, `DELETE /api/friends/:id` (retirer, refuser ou annuler), pour un compte connecté ; `GET /api/players/:id` (profil public : statistiques, succès, parties), pour tout le monde. L'email d'un joueur n'est jamais renvoyé aux autres.
 - **Écrans** : bouton « Amis » dans l'en-tête (avec le nombre de demandes reçues), page « Mes amis », profil d'un joueur (clic sur un nom dans le classement ou dans la liste d'amis).
+- **Bloquer** (`Block`) : retire l'amitié et les demandes ; le joueur bloqué ne peut plus écrire ni redemander (on ne lui dit pas qu'il est bloqué). `POST` / `DELETE /api/friends/:id/block`.
+
+## Chat privé
+
+- Seulement **entre amis**, pour les comptes. Bouton « Messages » en bas à droite (avec le nombre de messages non lus), **caché pendant une partie** : le vote doit rester secret. Les messages reçus attendent, avec leur badge.
+- **Table** `Message` : expéditeur, destinataire, texte (500 caractères au plus, règles dans `shared/src/chat.ts`), code de salon pour une invitation, date d'envoi, date de lecture.
+- **Socket.IO** (`lobby/game.gateway.ts` → `chat/chat.service.ts`) : `chat:send`, `chat:invite` (le code du salon où l'on attend), `chat:read`, `chat:typing`. Le serveur renvoie `chat:message` aux deux comptes (tous leurs onglets), `chat:read` (« Vu ») et `chat:typing` (« … écrit »). Au plus 10 messages par 10 secondes et par compte.
+- **Historique** : `GET /api/chat/:ami?before=<id>`, par pages de 50.
+- Depuis le chat : voir le profil de l'ami (hors salon), l'inviter dans son salon (bouton « Rejoindre » chez lui), le bloquer.
 
 ## Tests
 
 - `npm test` : les règles (majorité, parcours, ange, course, victoire, défaite) les comptes (mots de passe, formulaires, avatars) et les statistiques (succès, classements), sans réseau.
-- `npm run test:e2e` (serveur et base lancés) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin), puis les amis (demandes, statut en ligne, profils).
+- `npm run test:e2e` (serveur et base lancés) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin), puis les amis (demandes, statut en ligne, profils) et le chat (messages, historique, lu, invitation, blocage).
 
 ## Ce qui reste à faire (par modules)
 
@@ -101,7 +112,9 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 | Joueurs à distance (majeur) | Salons avec code, reconnexion | — |
 | Plus de 2 joueurs (majeur) | 1 à 5 par groupe, 2 groupes | — |
 | Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar, amis (demande à accepter), statut en ligne, profil public des joueurs | — |
-| ORM (mineur) | Prisma 7 : comptes, sessions, parties, succès, amitiés | — |
+| Interagir avec les autres joueurs (majeur) | Chat privé entre amis, profils, amis | — |
+| Chat avancé (mineur) | Blocage, invitation dans un salon, profil depuis le chat, historique gardé, « … écrit » et « Vu » | Notifications de partie dans le chat |
+| ORM (mineur) | Prisma 7 : comptes, sessions, parties, succès, amitiés, messages, blocages | — |
 | Connexion OAuth 42 (mineur) | Bouton « Se connecter avec 42 » | — |
 | Statistiques (mineur) | Parties enregistrées, statistiques, historique, 8 succès, 3 classements | Plus de succès |
 | Gamification (mineur) | XP et niveau pendant la partie | XP gardée entre les parties, succès, classement |

@@ -48,6 +48,20 @@ export class FriendsController {
     return this.reply(req, (me) => this.friends.remove(me, idOf(id)));
   }
 
+  /** POST /api/friends/:id/block : bloque ce joueur (et retire l'amitié ou les demandes). */
+  @Post(':id/block')
+  @HttpCode(200)
+  block(@Req() req: Request, @Param('id') id: string): Promise<FriendsReply> {
+    return this.reply(req, (me) => this.friends.block(me, idOf(id)));
+  }
+
+  /** DELETE /api/friends/:id/block : débloque ce joueur. */
+  @Delete(':id/block')
+  @HttpCode(200)
+  unblock(@Req() req: Request, @Param('id') id: string): Promise<FriendsReply> {
+    return this.reply(req, (me) => this.friends.unblock(me, idOf(id)));
+  }
+
   /** Fait l'action pour le compte connecté, puis renvoie la liste à jour, ou le message d'un refus prévu. */
   private async reply(req: Request, action: (userId: number) => Promise<void>): Promise<FriendsReply> {
     const user = await this.accounts.userOfSession(readCookie(req, SESSION_COOKIE));

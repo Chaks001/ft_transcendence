@@ -13,6 +13,8 @@ export interface PublicUser {
 /** Un ami, et s'il est connecté en ce moment (au moins un onglet ouvert sur le jeu). */
 export interface Friend extends PublicUser {
   online: boolean;
+  /** Messages de cet ami pas encore lus. */
+  unread: number;
 }
 
 /** Amis et demandes en attente du compte connecté. */
@@ -22,13 +24,15 @@ export interface FriendsList {
   received: PublicUser[];
   /** Demandes envoyées, pas encore acceptées. */
   sent: PublicUser[];
+  /** Joueurs bloqués par le compte (ils ne peuvent plus lui écrire ni lui demander d'être ami). */
+  blocked: PublicUser[];
 }
 
 /** Réponse de l'API des amis : la liste à jour, ou le message d'un refus (code HTTP 200, comme les comptes). */
 export type FriendsReply = { ok: true; friends: FriendsList } | { ok: false; error: string };
 
-/** Lien entre le visiteur et le joueur dont il regarde le profil. */
-export type Relation = 'self' | 'friend' | 'sent' | 'received' | 'none';
+/** Lien entre le visiteur et le joueur dont il regarde le profil. « blocked » : le visiteur l'a bloqué. */
+export type Relation = 'self' | 'friend' | 'sent' | 'received' | 'blocked' | 'none';
 
 /** Profil public d'un joueur. */
 export interface PlayerProfile {
