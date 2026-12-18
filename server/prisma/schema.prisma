@@ -30,6 +30,28 @@ model User {
   sessions     Session[]
   matches      MatchPlayer[]
   achievements Achievement[]
+  /// Demandes d'ami envoyées par ce compte (acceptées ou non).
+  friendsAsked    Friendship[] @relation("asker")
+  /// Demandes d'ami reçues par ce compte (acceptées ou non).
+  friendsAskedBy  Friendship[] @relation("asked")
+}
+
+/// Un lien d'amitié entre deux comptes : d'abord une demande (accepted = false), puis une amitié une fois acceptée.
+/// Une seule ligne par paire : si B demande A alors que A a déjà demandé B, la demande de A est acceptée.
+model Friendship {
+  /// Celui qui a envoyé la demande.
+  asker      User      @relation("asker", fields: [askerId], references: [id], onDelete: Cascade)
+  askerId    Int
+  /// Celui qui l'a reçue (lui seul peut l'accepter).
+  asked      User      @relation("asked", fields: [askedId], references: [id], onDelete: Cascade)
+  askedId    Int
+  accepted   Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  acceptedAt DateTime?
+
+  @@id([askerId, askedId])
+  /// Retrouver vite les demandes reçues par un compte (la clé ne sert qu'à partir de askerId).
+  @@index([askedId])
 }
 
 /// Une connexion ouverte dans un navigateur. Le cookie garde le jeton ; la base ne garde que son empreinte.

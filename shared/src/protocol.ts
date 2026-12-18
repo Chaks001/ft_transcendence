@@ -156,6 +156,8 @@ export interface ServerToClientEvents {
   'lobby:state': (state: LobbyState | null) => void;
   'game:state': (view: GameView) => void;
   'game:over': (result: GameResult) => void;
+  /** Les amis ou les demandes du compte ont changé (ou un ami s'est connecté) : le client recharge GET /api/friends. */
+  'friends:changed': () => void;
 }
 
 /** Ce que le client envoie au serveur. */

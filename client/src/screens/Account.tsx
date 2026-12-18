@@ -25,11 +25,16 @@ import {
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
+import Friends from './Friends';
+import Player from './Player';
 import { Leaderboard, MyStats } from './Stats';
+import { useAction } from './useAction';
 
-/** Écrans du compte (connexion, inscription, profil et statistiques) et classement, à la place de l'accueil. */
+/** Écrans du compte (connexion, inscription, profil, amis), classement et profil des autres joueurs, à la place de l'accueil. */
 export default function Account({ page }: { page: AccountPage }) {
   const me = useAccount((s) => s.me);
+  const playerId = useAccount((s) => s.playerId);
+  const returnTo = useAccount((s) => s.returnTo);
   const back = (
     <Button variant="secondary" onClick={() => openAccountPage(null)}>
       Retour à l’accueil
@@ -40,6 +45,24 @@ export default function Account({ page }: { page: AccountPage }) {
     return (
       <section className="flex w-full max-w-3xl flex-col gap-4">
         <Leaderboard />
+        {back}
+      </section>
+    );
+  }
+  if (page === 'player' && playerId !== null) {
+    // Retour à la page d'où l'on vient (classement, amis…), sinon à l'accueil.
+    const backTo = (
+      <Button variant="secondary" onClick={() => openAccountPage(returnTo)}>
+        {returnTo ? 'Retour' : 'Retour à l’accueil'}
+      </Button>
+    );
+    // key : un autre joueur recharge son propre profil.
+    return <Player key={playerId} id={playerId} back={backTo} />;
+  }
+  if (me && page === 'friends') {
+    return (
+      <section className="flex w-full max-w-3xl flex-col gap-4">
+        <Friends />
         {back}
       </section>
     );
@@ -254,19 +277,6 @@ function Profile({ me }: { me: Me }) {
 }
 
 // ---------- Petits outils ----------
-
-/** Une action du compte : `pending` pendant l'attente, puis `error` si elle est refusée. */
-function useAction() {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function run(action: () => string | null | Promise<string | null>) {
-    setPending(true);
-    setError(await action());
-    setPending(false);
-  }
-  return { run, pending, error };
-}
 
 const INPUT = 'border-[3px] border-ink bg-parchment px-3 py-2 text-lg text-ink outline-none focus:ring-4 focus:ring-gold-300 aria-invalid:border-blood-500';
 

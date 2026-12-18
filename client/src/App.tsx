@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { closeNotice, openAccountPage, useAccount } from './net/account';
+import { useFriends } from './net/friends';
 import { resumeHere } from './net/socket';
 import { useStore } from './net/store';
 import Account from './screens/Account';
@@ -82,6 +83,24 @@ function LeaderboardButton() {
   );
 }
 
+/** Bouton des amis (comptes seulement), avec le nombre de demandes reçues. */
+function FriendsButton() {
+  const me = useAccount((s) => s.me);
+  const received = useFriends()?.received.length ?? 0;
+  if (!me) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => openAccountPage('friends')}
+      aria-label={received > 0 ? `Amis, ${received} demande${received > 1 ? 's' : ''} reçue${received > 1 ? 's' : ''}` : undefined}
+      className={`${HEADER_BUTTON} flex items-center gap-2`}
+    >
+      Amis
+      {received > 0 && <span className="bg-blood-500 px-1.5 text-parchment">{received}</span>}
+    </button>
+  );
+}
+
 /** Bouton du compte : avatar et pseudo si connecté, sinon « Se connecter ». */
 function AccountButton() {
   const me = useAccount((s) => s.me);
@@ -116,6 +135,7 @@ function Header({ showTitle, showAccount, compact }: { showTitle: boolean; showA
         {showAccount && (
           <>
             <LeaderboardButton />
+            <FriendsButton />
             <AccountButton />
           </>
         )}

@@ -77,10 +77,19 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 - **Classements** : XP totale, victoires, % de victoires (5 parties minimum). Deux joueurs à égalité ont la même place.
 - **API** : `GET /api/stats/me` (connecté), `GET /api/stats/leaderboard?by=xp|wins|winRate` (tout le monde). Un invité voit le classement avec le message « Connectez-vous pour gagner de l'XP et apparaître dans le classement », mais il n'y apparaît jamais et n'a pas de statistiques.
 
+## Amis et profils
+
+- Réservé aux comptes. Une demande d'ami s'envoie par pseudo (ou depuis le profil d'un joueur) et doit être acceptée. Si les deux joueurs se demandent l'un l'autre, c'est accepté tout de suite.
+- **Table** `Friendship` : une ligne par paire (`askerId` → `askedId`), avec `accepted` (faux : demande en attente).
+- **En ligne** : un compte est en ligne tant qu'il a au moins une connexion Socket.IO ouverte (`server/src/friends/presence.service.ts`, en mémoire). Le statut n'est montré qu'aux amis.
+- **Temps réel** : quand la liste change ou qu'un ami se connecte ou se déconnecte, le serveur envoie `friends:changed` aux comptes concernés ; le client recharge `GET /api/friends` (`client/src/net/friends.ts`).
+- **API** : `GET /api/friends`, `POST /api/friends { username }`, `POST /api/friends/:id/accept`, `DELETE /api/friends/:id` (retirer, refuser ou annuler), pour un compte connecté ; `GET /api/players/:id` (profil public : statistiques, succès, parties), pour tout le monde. L'email d'un joueur n'est jamais renvoyé aux autres.
+- **Écrans** : bouton « Amis » dans l'en-tête (avec le nombre de demandes reçues), page « Mes amis », profil d'un joueur (clic sur un nom dans le classement ou dans la liste d'amis).
+
 ## Tests
 
 - `npm test` : les règles (majorité, parcours, ange, course, victoire, défaite) les comptes (mots de passe, formulaires, avatars) et les statistiques (succès, classements), sans réseau.
-- `npm run test:e2e` (serveur lancé) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin).
+- `npm run test:e2e` (serveur et base lancés) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin), puis les amis (demandes, statut en ligne, profils).
 
 ## Ce qui reste à faire (par modules)
 
@@ -91,8 +100,8 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 | Jeu complet (majeur) | Aventure et course | Équilibrage, plus de boss |
 | Joueurs à distance (majeur) | Salons avec code, reconnexion | — |
 | Plus de 2 joueurs (majeur) | 1 à 5 par groupe, 2 groupes | — |
-| Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar | Amis et statut en ligne, page de profil des autres joueurs |
-| ORM (mineur) | Prisma 7 : tables `User` et `Session` | Nouvelles tables (parties, statistiques) |
+| Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar, amis (demande à accepter), statut en ligne, profil public des joueurs | — |
+| ORM (mineur) | Prisma 7 : comptes, sessions, parties, succès, amitiés | — |
 | Connexion OAuth 42 (mineur) | Bouton « Se connecter avec 42 » | — |
 | Statistiques (mineur) | Parties enregistrées, statistiques, historique, 8 succès, 3 classements | Plus de succès |
 | Gamification (mineur) | XP et niveau pendant la partie | XP gardée entre les parties, succès, classement |
