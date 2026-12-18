@@ -26,6 +26,14 @@ export const TEAM_HEARTS = 5;
 
 export const HEROES = ['knight', 'wizard', 'huntress', 'fighter'] as const;
 export type HeroId = (typeof HEROES)[number];
+/** Vrai si `value` est l'un des 4 héros (pour vérifier ce qu'envoie le navigateur). */
+export function isHero(value: unknown): value is HeroId {
+  return typeof value === 'string' && (HEROES as readonly string[]).includes(value);
+}
+
+/** Héros d'un compte qui n'en a pas choisi comme avatar : toujours le même pour un compte. */
+export const defaultHero = (userId: number): HeroId => HEROES[userId % HEROES.length];
+
 export const HERO_NAMES: Record<HeroId, string> = {
   knight: 'Chevalier',
   wizard: 'Mage',

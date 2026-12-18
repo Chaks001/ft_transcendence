@@ -26,6 +26,8 @@ model User {
   fortyTwoId   Int?      @unique
   /// Nom du fichier de l'avatar envoyé. Vide : avatar par défaut.
   avatar       String?
+  /// Héros choisi comme avatar (knight, wizard, huntress, fighter). Vide : un héros selon l'id. L'image envoyée passe avant.
+  avatarHero   String?
   createdAt    DateTime  @default(now())
   sessions     Session[]
   matches      MatchPlayer[]

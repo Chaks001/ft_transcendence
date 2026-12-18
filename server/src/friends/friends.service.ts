@@ -3,6 +3,7 @@
 import { Injectable } from '@nestjs/common';
 import { NAME_MAX_LENGTH, type FriendsList, type PlayerProfile, type PublicUser, type Relation } from '@quiz/shared';
 import { field } from '../accounts/accounts.service';
+import { avatarView } from '../accounts/avatars';
 import type { GameSocket } from '../lobby/lobby';
 import { PrismaService } from '../prisma.service';
 import { StatsService } from '../stats/stats.service';
@@ -12,10 +13,10 @@ import { PresenceService } from './presence.service';
 export class FriendsError extends Error {}
 
 /** Les colonnes d'un compte que tout le monde peut voir. */
-const PUBLIC = { id: true, username: true, avatar: true } as const;
+const PUBLIC = { id: true, username: true, avatar: true, avatarHero: true } as const;
 
-function toPublic(user: { id: number; username: string; avatar: string | null }): PublicUser {
-  return { id: user.id, username: user.username, avatarUrl: user.avatar ? `/api/avatars/${user.avatar}` : null };
+function toPublic(user: { id: number; username: string; avatar: string | null; avatarHero: string | null }): PublicUser {
+  return { id: user.id, username: user.username, ...avatarView(user) };
 }
 
 /** Ordre alphabétique français (« élodie » avant « Zoé »), sans tenir compte des majuscules. */

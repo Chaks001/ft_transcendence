@@ -2,7 +2,7 @@
 // Le compte est facultatif : un invité joue avec un simple pseudo. Le cookie de session est géré par le navigateur.
 
 import { useSyncExternalStore } from 'react';
-import type { AccountReply, AuthProviders, LoginBody, Me, SignupBody } from '@quiz/shared';
+import type { AccountReply, AuthProviders, HeroId, LoginBody, Me, SignupBody } from '@quiz/shared';
 import { socket } from './socket';
 
 /** Écran du compte ouvert à la place de l'accueil, ou null. */
@@ -103,7 +103,7 @@ async function reconnectAfter(action: Promise<string | null>): Promise<string | 
   return error;
 }
 export const rename = (username: string) => send('/api/users/me', 'PATCH', { username });
-export const removeAvatar = () => send('/api/users/me/avatar', 'DELETE');
+export const chooseHero = (hero: HeroId) => send('/api/users/me/hero', 'PUT', { hero });
 
 export function uploadAvatar(file: File) {
   const form = new FormData();

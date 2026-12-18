@@ -2,6 +2,8 @@ import { useId, useState, type FormEvent, type InputHTMLAttributes } from 'react
 import {
   AVATAR_MAX_BYTES,
   AVATAR_TYPES,
+  HERO_NAMES,
+  HEROES,
   checkEmail,
   checkPassword,
   checkUsername,
@@ -12,10 +14,10 @@ import {
   type Me,
 } from '@quiz/shared';
 import {
+  chooseHero,
   login,
   logout,
   openAccountPage,
-  removeAvatar,
   rename,
   signup,
   uploadAvatar,
@@ -25,6 +27,7 @@ import {
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
+import Sprite from '../ui/Sprite';
 import Friends from './Friends';
 import Player from './Player';
 import { Leaderboard, MyStats } from './Stats';
@@ -222,12 +225,40 @@ function Profile({ me }: { me: Me }) {
     <div className="panel flex flex-col gap-5 p-6">
       <h2 className="title-gothic text-5xl">Mon profil</h2>
 
-      <div className="flex items-center gap-4">
+      {/* flex-wrap : sur un écran étroit, les héros et le bouton passent sous le grand avatar. */}
+      <div className="flex flex-wrap items-center gap-4">
         <Avatar me={me} size={96} />
         <div className="flex min-w-0 flex-col gap-2">
-          {/* Le vrai champ fichier est caché : le label sert de bouton, et reste utilisable au clavier. */}
-          <label className="cursor-pointer border-[3px] border-ink bg-stone-600 px-3 py-1 text-center font-semibold shadow-[0_3px_0_var(--color-ink)] focus-within:ring-4 focus-within:ring-gold-300 hover:bg-stone-700">
-            Changer d’avatar
+          <fieldset>
+            <legend className="mb-1 text-sm font-semibold">Choisissez votre avatar</legend>
+            <div className="flex gap-2">
+              {HEROES.map((hero) => {
+                // Choisi : seulement s'il n'y a pas d'image envoyée (sinon c'est l'image qu'on voit).
+                const selected = !me.avatarUrl && me.avatarHero === hero;
+                return (
+                  <button
+                    key={hero}
+                    type="button"
+                    aria-pressed={selected}
+                    aria-label={HERO_NAMES[hero]}
+                    title={HERO_NAMES[hero]}
+                    disabled={pending}
+                    onClick={() => {
+                      setSaved(false);
+                      if (!selected) void run(() => chooseHero(hero));
+                    }}
+                    className={`flex h-12 w-12 items-end justify-center overflow-hidden border-[3px] focus:outline-none focus-visible:ring-4 focus-visible:ring-gold-300 ${selected ? 'border-gold-400 bg-gold-500/30' : 'border-ink bg-stone-700 hover:bg-stone-600'}`}
+                  >
+                    <Sprite id={hero} height={38} />
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+          {/* Le vrai champ fichier est caché : le label sert de bouton, et reste utilisable au clavier.
+              Les formats acceptés sont dans l'infobulle ; un fichier refusé affiche de toute façon un message clair. */}
+          <label title="PNG, JPEG ou WebP, 2 Mo au plus" className="cursor-pointer whitespace-nowrap border-[3px] border-ink bg-stone-600 px-3 py-1 text-center font-semibold shadow-[0_3px_0_var(--color-ink)] focus-within:ring-4 focus-within:ring-gold-300 hover:bg-stone-700">
+            Importer une image
             <input
               type="file"
               name="avatar"
@@ -240,12 +271,6 @@ function Profile({ me }: { me: Me }) {
               }}
             />
           </label>
-          {me.avatarUrl && (
-            <button type="button" disabled={pending} onClick={() => void run(removeAvatar)} className="text-sm text-parchment/80 underline">
-              Revenir à l’avatar par défaut
-            </button>
-          )}
-          <span className="text-sm text-parchment/70">PNG, JPEG ou WebP, 2 Mo au plus.</span>
         </div>
       </div>
 
