@@ -108,6 +108,7 @@ test('aventure : toujours juste → victoire', () => {
     advance(game, clock, () => run.phase === 'reveal' || run.phase === 'angelReveal');
   }
   assert.equal(game.result.winner, 0);
+  assert.equal(game.result.teams[0].victory, 'boss', 'gagné en battant l’Archimage');
   assert.equal(questions, 1 + 1 + 1 + 3 + 5, 'une bonne réponse par cœur de monstre');
   assert.equal(run.hearts, 6, "5 cœurs + le cœur bonus de l'ange");
   const a = game.result.players.find((p) => p.id === 'a');
@@ -194,9 +195,28 @@ test("course : les deux groupes ont les mêmes questions ; le premier à finir g
     else game.vote('a', correctOf(lions), clock.now);
     advance(game, clock, () => lions.phase !== 'question' && lions.phase !== 'angel');
   }
-  // Les Dragons tombent avant que les Lions ne finissent : les Lions gagnent la course.
+  // Les Lions battent l'Archimage avant que les Dragons ne tombent : ils gagnent la course.
   assert.equal(game.result.winner, 0);
   assert.equal(dragons.phase, 'lost');
+  assert.equal(game.result.teams[0].victory, 'boss');
+  assert.equal(game.result.teams[1].victory, null);
+});
+
+test('course : si les rivaux tombent, la victoire ne parle pas de l’Archimage', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings('race'), [player('a', 0), player('b', 1)], 0, seededRandom(11));
+  const [lions, dragons] = game.runs;
+  // Les Dragons répondent toujours faux, les Lions ne répondent jamais : les Dragons tombent les premiers.
+  while (!game.result) {
+    advance(game, clock, () => dragons.phase === 'question' || dragons.phase === 'angel' || game.result);
+    if (game.result) break;
+    if (dragons.phase === 'angel') game.angelVote('b', 'heal', clock.now);
+    else game.vote('b', wrongOf(dragons), clock.now);
+    advance(game, clock, () => dragons.phase !== 'question' && dragons.phase !== 'angel');
+  }
+  assert.equal(game.result.winner, 0);
+  assert.equal(lions.step < lions.path.length - 1, true, 'les Lions n’ont pas atteint l’Archimage');
+  assert.equal(game.result.teams[0].victory, 'rivalFell');
 });
 
 test('course : un groupe vidé de ses joueurs perd', () => {
@@ -205,8 +225,10 @@ test('course : un groupe vidé de ses joueurs perd', () => {
   game.abandon('b', 0);
   assert.equal(game.runs[1].phase, 'lost');
   assert.equal(game.runs[0].phase, 'won');
+  assert.equal(game.viewFor('a', 0).teams[0].victory, 'rivalLeft', 'l’écran de jeu sait que les rivaux sont partis');
   advance(game, clock, () => game.result);
   assert.equal(game.result.winner, 0);
+  assert.equal(game.result.teams[0].victory, 'rivalLeft');
 });
 
 test('aventure : un joueur qui part reste dans le résultat, marqué « parti »', () => {

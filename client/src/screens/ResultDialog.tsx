@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { HERO_NAMES, type GameResult } from '@quiz/shared';
+import { HERO_NAMES, type GameResult, type Victory } from '@quiz/shared';
 import { closeResult, socket } from '../net/socket';
 import { hasWon, useSolo, useStore } from '../net/store';
 import { playDefeat } from '../sound';
@@ -7,6 +7,13 @@ import Button from '../ui/Button';
 import Confetti from '../ui/Confetti';
 import Sprite from '../ui/Sprite';
 import XpBar from '../ui/XpBar';
+
+/** Fin de la phrase « X remportent la course… » : l'Archimage n'est cité que s'il a vraiment été vaincu. */
+const RACE_REASON: Record<Victory, string> = {
+  boss: ' : ils ont vaincu l’Archimage les premiers.',
+  rivalFell: ' : leurs rivaux sont tombés.',
+  rivalLeft: ' : leurs rivaux ont quitté la partie.',
+};
 
 /** Fin de partie : victoire ou défaite, puis l'expérience gagnée par chacun. */
 export default function ResultDialog({ result }: { result: GameResult }) {
@@ -26,7 +33,7 @@ export default function ResultDialog({ result }: { result: GameResult }) {
   if (solo && !won) subtitle = 'Le donjon a eu raison de vous.';
   if (result.mode === 'race') {
     const winner = result.teams.find((t) => t.won);
-    subtitle = winner ? `${winner.name} remportent la course.` : 'Aucun groupe ne remporte la course.';
+    subtitle = winner ? `${winner.name} remportent la course${RACE_REASON[winner.victory ?? 'boss']}` : 'Aucun groupe ne remporte la course.';
   }
 
   const players = [...result.players].sort((a, b) => b.xp - a.xp);

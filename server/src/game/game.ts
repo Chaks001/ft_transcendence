@@ -103,7 +103,9 @@ export class Game {
     if (this.runs.length < 2) return;
     const ended = this.runs.find((run) => run.finished);
     if (!ended) return;
-    for (const other of this.runs) if (other !== ended) other.forceEnd(ended.phase === 'lost', now);
+    // L'adversaire a perdu : est-il tombé (plus de cœurs) ou parti (plus aucun joueur) ?
+    const victory = ended.phase === 'won' ? null : ended.players.size === 0 ? 'rivalLeft' : 'rivalFell';
+    for (const other of this.runs) if (other !== ended) other.forceEnd(victory, now);
   }
 
   private makeResult(now: number): GameResult {
@@ -115,6 +117,7 @@ export class Game {
         team: run.team,
         name: TEAM_NAMES[run.team],
         won: run.phase === 'won',
+        victory: run.victory,
         step: run.step,
         pathLength: run.path.length,
       })),

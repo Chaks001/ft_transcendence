@@ -25,6 +25,7 @@ import {
   type RevealView,
   type TeamId,
   type TeamView,
+  type Victory,
 } from '@quiz/shared';
 import type { Question, QuestionDeck } from './questions';
 
@@ -75,6 +76,8 @@ export class Run {
   maxHearts = TEAM_HEARTS;
   step = 0;
   phase: Phase = 'walk';
+  /** Comment le groupe a gagné (null tant qu'il n'a pas gagné). */
+  victory: Victory | null = null;
   private phaseStart: number;
   private phaseEnd: number;
   private beat = 0;
@@ -151,10 +154,10 @@ export class Run {
     else this.endEarlyIfAllVoted(now);
   }
 
-  /** Fin forcée (course : l'autre groupe a gagné, ou il a perdu tous ses joueurs). */
-  forceEnd(won: boolean, now: number) {
+  /** Fin forcée en course : l'autre groupe a gagné (`victory` null), ou il est tombé ou parti (victoire pour celui-ci). */
+  forceEnd(victory: Victory | null, now: number) {
     if (this.finished) return;
-    if (won) this.win(now);
+    if (victory) this.win(now, victory);
     else this.setPhase('lost', now);
   }
 
@@ -169,7 +172,8 @@ export class Run {
     if (present.length > 0 && present.every((p) => this.hasVoted(p))) this.phaseEnd = Math.min(this.phaseEnd, now + ALL_VOTED_MS);
   }
 
-  private win(now: number) {
+  private win(now: number, victory: Victory = 'boss') {
+    this.victory = victory;
     for (const p of this.players.values()) p.xp += XP_VICTORY;
     this.setPhase('won', now);
   }
@@ -315,6 +319,7 @@ export class Run {
       path: this.path,
       step: this.step,
       phase: this.phase,
+      victory: this.victory,
       phaseRemainingMs: Math.max(0, this.phaseEnd - now),
       phaseDurationMs: this.phaseEnd - this.phaseStart,
       beat: this.beat,
