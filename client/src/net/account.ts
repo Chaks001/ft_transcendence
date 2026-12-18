@@ -40,6 +40,11 @@ export function useAccount<T>(selector: (s: AccountState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
 
+/** Identifiant du compte connecté (null : invité), pour le code hors de React. */
+export function myId(): number | null {
+  return state.me?.id ?? null;
+}
+
 export function openAccountPage(page: AccountPage | null) {
   setAccount({ page, notice: null });
 }

@@ -33,7 +33,7 @@ export function startFriends() {
 /** Numéro du dernier chargement demandé : une réponse plus ancienne, arrivée en retard, est ignorée. */
 let latest = 0;
 
-async function loadFriends() {
+export async function loadFriends() {
   const mine = ++latest;
   const reply = await call('/api/friends');
   if (mine !== latest || reply === null) return;
@@ -47,6 +47,8 @@ export const sendRequest = (username: string) => act('/api/friends', 'POST', { u
 export const acceptRequest = (userId: number) => act(`/api/friends/${userId}/accept`, 'POST');
 /** Retire un ami, refuse sa demande ou annule la nôtre. */
 export const removeFriend = (userId: number) => act(`/api/friends/${userId}`, 'DELETE');
+export const blockPlayer = (userId: number) => act(`/api/friends/${userId}/block`, 'POST');
+export const unblockPlayer = (userId: number) => act(`/api/friends/${userId}/block`, 'DELETE');
 
 async function act(path: string, method: string, body?: object): Promise<string | null> {
   const init: RequestInit = { method };

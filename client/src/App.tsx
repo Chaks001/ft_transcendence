@@ -4,6 +4,7 @@ import { useFriends } from './net/friends';
 import { resumeHere } from './net/socket';
 import { useStore } from './net/store';
 import Account from './screens/Account';
+import ChatDock from './screens/Chat';
 import GameScreen from './screens/GameScreen';
 import Home from './screens/Home';
 import Lobby from './screens/Lobby';
@@ -17,6 +18,7 @@ export default function App() {
   const result = useStore((s) => s.result);
   const kicked = useStore((s) => s.kicked);
   const accountPage = useAccount((s) => s.page);
+  const me = useAccount((s) => s.me);
 
   const playing = lobby?.status === 'playing';
   let screen;
@@ -38,6 +40,8 @@ export default function App() {
         <Header showTitle={!!lobby || !!accountPage} showAccount={!lobby} compact={playing} />
         <Notice />
         {screen}
+        {/* Pas de chat pendant une partie : le vote doit rester secret. Les messages reçus attendent, avec leur badge. */}
+        {me && !playing && <ChatDock />}
       </div>
       {showResult && <ResultDialog result={result} />}
       {kicked && (

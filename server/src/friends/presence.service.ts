@@ -2,6 +2,7 @@
 // Un compte est en ligne tant qu'il a au moins une connexion (plusieurs onglets, plusieurs appareils).
 
 import { Injectable } from '@nestjs/common';
+import type { ServerToClientEvents } from '@quiz/shared';
 import type { GameSocket } from '../lobby/lobby';
 
 @Injectable()
@@ -39,10 +40,20 @@ export class PresenceService {
     return this.socketsOf.has(userId);
   }
 
-  /** Envoie un événement sans contenu à toutes les connexions de ces comptes (ceux hors ligne n'en ont pas). */
-  notify(userIds: Iterable<number>, event: 'friends:changed') {
+  /** Compte d'une connexion (null : un invité, ou un compte pas encore reconnu). */
+  userOfSocket(socket: GameSocket): number | null {
+    return this.userOf.get(socket) ?? null;
+  }
+
+  /** Envoie un événement à toutes les connexions de ces comptes (ceux hors ligne n'en ont pas). */
+  send<E extends keyof ServerToClientEvents>(userIds: Iterable<number>, event: E, ...args: Parameters<ServerToClientEvents[E]>) {
     for (const userId of userIds) {
-      for (const socket of this.socketsOf.get(userId) ?? []) socket.emit(event);
+      for (const socket of this.socketsOf.get(userId) ?? []) socket.emit(event, ...args);
     }
+  }
+
+  /** Prévient ces comptes que leur liste d'amis a changé : ils la rechargent. */
+  notify(userIds: Iterable<number>) {
+    this.send(userIds, 'friends:changed');
   }
 }

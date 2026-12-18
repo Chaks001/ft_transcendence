@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { FriendsList, PlayerReply, PublicUser, Relation } from '@quiz/shared';
 import { openAccountPage } from '../net/account';
-import { acceptRequest, fetchPlayer, removeFriend, sendRequest, useFriends } from '../net/friends';
+import { openChat } from '../net/chat';
+import { acceptRequest, blockPlayer, fetchPlayer, removeFriend, sendRequest, unblockPlayer, useFriends } from '../net/friends';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
@@ -13,6 +14,7 @@ const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' });
 
 /** Lien avec ce joueur d'après la liste d'amis, qui est tenue à jour en direct (contrairement au profil chargé). */
 function relationIn(list: FriendsList, userId: number): Relation {
+  if (list.blocked.some((u) => u.id === userId)) return 'blocked';
   if (list.friends.some((u) => u.id === userId)) return 'friend';
   if (list.received.some((u) => u.id === userId)) return 'received';
   if (list.sent.some((u) => u.id === userId)) return 'sent';
@@ -83,6 +85,7 @@ export default function Player({ id, back }: { id: number; back: ReactNode }) {
 /** Le bouton qui correspond au lien avec ce joueur : ajouter, annuler, accepter ou retirer. */
 function FriendActions({ user, relation }: { user: PublicUser; relation: Relation | null }) {
   const [confirming, setConfirming] = useState(false);
+  const [blocking, setBlocking] = useState(false);
   const { run, pending, error } = useAction();
 
   let content;
@@ -124,6 +127,15 @@ function FriendActions({ user, relation }: { user: PublicUser; relation: Relatio
         </div>
       </>
     );
+  } else if (relation === 'blocked') {
+    content = (
+      <>
+        <p>Vous avez bloqué {user.username} : il ne peut plus vous écrire ni vous demander en ami.</p>
+        <Button variant="secondary" disabled={pending} onClick={() => void run(() => unblockPlayer(user.id))}>
+          Débloquer
+        </Button>
+      </>
+    );
   } else if (relation === 'friend') {
     content = confirming ? (
       <>
@@ -147,6 +159,7 @@ function FriendActions({ user, relation }: { user: PublicUser; relation: Relatio
     ) : (
       <>
         <p className="font-semibold text-gold-300">★ Vous êtes amis.</p>
+        <Button onClick={() => openChat(user.id)}>Envoyer un message</Button>
         <Button variant="secondary" disabled={pending} onClick={() => setConfirming(true)}>
           Retirer de mes amis
         </Button>
@@ -156,9 +169,37 @@ function FriendActions({ user, relation }: { user: PublicUser; relation: Relatio
     return null;
   }
 
+  // Bloquer est possible quel que soit le lien (sauf s'il est déjà bloqué), avec une confirmation.
+  const canBlock = relation === 'none' || relation === 'sent' || relation === 'received' || relation === 'friend';
+
   return (
     <div className="flex flex-col gap-3">
       {content}
+      {canBlock &&
+        (blocking ? (
+          <div className="flex flex-col gap-2 border-[3px] border-ink bg-stone-950 p-3">
+            <p>Bloquer {user.username} ? Vous ne serez plus amis, et il ne pourra plus vous écrire ni vous redemander.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="danger"
+                disabled={pending}
+                onClick={() => {
+                  setBlocking(false);
+                  void run(() => blockPlayer(user.id));
+                }}
+              >
+                Bloquer
+              </Button>
+              <Button variant="secondary" onClick={() => setBlocking(false)}>
+                Annuler
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setBlocking(true)} className="self-start text-sm text-parchment/70 underline hover:text-blood-400">
+            Bloquer ce joueur
+          </button>
+        ))}
       <ErrorMessage error={error} />
     </div>
   );

@@ -1,45 +1,11 @@
 // Amis par le réseau : demandes, acceptation, refus, retrait, statut en ligne et profil public.
 // Lancement (serveur et base lancés) : node tests/friends.cjs   (SERVER_URL pour une autre adresse)
-const { randomUUID } = require('node:crypto');
-const { io } = require('socket.io-client');
-const { check, finish, until } = require('./helpers.cjs');
-
-const SERVER_URL = process.env.SERVER_URL ?? 'http://localhost:3000';
-// Certificat auto-signé de docker compose (seulement dans les tests).
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-
-/** Crée un compte neuf et garde son cookie de session. */
-async function account(name) {
-  const suffix = randomUUID().slice(0, 6);
-  const username = `${name}${suffix}`;
-  const response = await fetch(`${SERVER_URL}/api/auth/signup`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: `${username}@test.local`, username, password: 'motdepasse' }),
-  });
-  const reply = await response.json();
-  if (!reply.ok) throw new Error(`inscription refusée : ${reply.error}`);
-  const cookie = response.headers.get('set-cookie').split(';')[0];
-  /** Appel à l'API avec le cookie du compte. */
-  const api = async (path, method = 'GET', body) => {
-    const init = { method, headers: { cookie } };
-    if (body) {
-      init.headers['Content-Type'] = 'application/json';
-      init.body = JSON.stringify(body);
-    }
-    return (await fetch(`${SERVER_URL}${path}`, init)).json();
-  };
-  return { id: reply.me.id, username, cookie, api, changes: 0, socket: null };
-}
+const { SERVER_URL, account, check, connect, finish, until } = require('./helpers.cjs');
 
 /** Ouvre le jeu dans un « onglet » du compte : il compte les avis « friends:changed » reçus. */
 function online(user) {
-  const socket = io(SERVER_URL, {
-    auth: { token: randomUUID() },
-    transports: ['websocket'],
-    forceNew: true,
-    extraHeaders: { cookie: user.cookie },
-  });
+  user.changes = 0;
+  const { socket } = connect(undefined, user.cookie);
   socket.on('friends:changed', () => user.changes++);
   user.socket = socket;
   return socket;
@@ -88,7 +54,7 @@ async function main() {
   check('Bob est prévenu quand Alice se connecte', await until(() => bob.changes > before, 3000));
   r = await bob.api('/api/friends');
   check('Alice apparaît en ligne', r.ok && r.friends.friends.find((f) => f.id === alice.id)?.online === true);
-  const second = io(SERVER_URL, { auth: { token: randomUUID() }, transports: ['websocket'], forceNew: true, extraHeaders: { cookie: alice.cookie } });
+  const { socket: second } = connect(undefined, alice.cookie);
   await until(() => second.connected);
   second.disconnect();
   await until(() => !second.connected);

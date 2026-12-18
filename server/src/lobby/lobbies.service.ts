@@ -109,6 +109,15 @@ export class LobbiesService {
     this.logger.log(`Salon ${lobby.code} créé${solo ? ' (solo)' : ''}`);
   }
 
+  /** Code du salon où le joueur attend, pour y inviter un ami. */
+  inviteCode(session: Session): string {
+    const { lobby } = session;
+    if (!lobby) throw new GameError('Créez un salon pour y inviter un ami.');
+    if (lobby.solo) throw new GameError('Une aventure en solo ne peut pas accueillir d’ami.');
+    if (lobby.game) throw new GameError('La partie a déjà commencé.');
+    return lobby.code;
+  }
+
   join(session: Session, name: string, code: string) {
     const lobby = this.lobbies.get(code.trim().toUpperCase());
     if (!lobby || lobby.solo) throw new GameError('Aucun salon avec ce code.');
