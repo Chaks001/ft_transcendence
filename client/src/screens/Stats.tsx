@@ -239,7 +239,7 @@ export function Leaderboard() {
                   <td className="py-2 pr-2">
                     {/* Un bouton, pas un lien : il change d'écran sans changer l'adresse de la page. */}
                     <button type="button" onClick={() => openPlayer(entry.userId)} className="flex items-center gap-2 text-left hover:text-gold-300 hover:underline">
-                      <Avatar me={{ id: entry.userId, avatarUrl: entry.avatarUrl }} size={32} />
+                      <Avatar me={entry} size={32} />
                       <span className="truncate">
                         {entry.username}
                         {entry.userId === myId && ' (vous)'}

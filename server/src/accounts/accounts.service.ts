@@ -6,6 +6,7 @@ import {
   checkEmail,
   checkPassword,
   checkUsername,
+  isHero,
   NAME_MAX_LENGTH,
   normalizeEmail,
   type AccountReply,
@@ -13,7 +14,7 @@ import {
 } from '@quiz/shared';
 import type { User } from '../generated/prisma/client';
 import { PrismaService } from '../prisma.service';
-import { deleteAvatar, detectImageType, saveAvatar } from './avatars';
+import { avatarView, deleteAvatar, detectImageType, saveAvatar } from './avatars';
 import { SESSION_DAYS } from './cookies';
 import type { FortyTwoProfile } from './fortytwo';
 import { hashPassword, verifyPassword } from './password';
@@ -57,7 +58,7 @@ export class AccountsService {
       id: user.id,
       email: user.email,
       username: user.username,
-      avatarUrl: user.avatar ? `/api/avatars/${user.avatar}` : null,
+      ...avatarView(user),
       fortyTwo: user.fortyTwoId !== null,
       hasPassword: user.passwordHash !== null,
     };
@@ -187,9 +188,14 @@ export class AccountsService {
     return updated;
   }
 
-  /** Revient à l'avatar par défaut. */
-  async removeAvatar(user: User): Promise<User> {
-    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { avatar: null } });
+  /**
+   * Choisit un des 4 héros comme avatar. L'image envoyée est supprimée : sinon, elle passerait devant
+   * et le choix ne se verrait pas.
+   */
+  async setHero(user: User, body: unknown): Promise<User> {
+    const hero = field(body, 'hero');
+    if (!isHero(hero)) throw new AccountError('Ce héros n’existe pas.');
+    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { avatarHero: hero, avatar: null } });
     await deleteAvatar(user.avatar);
     return updated;
   }

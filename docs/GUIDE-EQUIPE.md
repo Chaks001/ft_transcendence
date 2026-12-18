@@ -67,8 +67,8 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 - **Changer une table** : modifier `schema.prisma`, puis, dans `server/`, avec une base lancée, `DATABASE_URL=… npx prisma migrate dev --name <nom>`. Commiter le nouveau dossier de `prisma/migrations/`. Sans Docker, `npx prisma dev` lance une petite base PostgreSQL locale et affiche son adresse.
 - **Mots de passe** : hachés et salés avec scrypt (`server/src/accounts/password.ts`). On ne les garde jamais en clair.
 - **Session** : un cookie `session` (httpOnly, Secure, SameSite=Lax). La base ne garde que l'empreinte du jeton.
-- **Avatar** : PNG, JPEG ou WebP, 2 Mo au plus. Le serveur vérifie le vrai type du fichier. Les images sont rangées dans le volume Docker `avatars`.
-- **API** : `/api/auth/signup`, `login`, `logout`, `me`, `providers`, `42`, `42/callback` ; `/api/users/me` (pseudo), `/api/users/me/avatar` ; `/api/avatars/<fichier>`. Un refus prévu (mot de passe faux, pseudo pris) répond `200` avec `{ ok: false, error }`. Un code d'erreur HTTP s'afficherait en rouge dans la console, et le sujet l'interdit.
+- **Avatar** : un des 4 héros (colonne `avatarHero`), ou une image envoyée : PNG, JPEG ou WebP, 2 Mo au plus. Le serveur vérifie le vrai type du fichier. Les images sont rangées dans le volume Docker `avatars`. L'image passe devant le héros ; choisir un héros supprime l'image. Sans choix : un héros selon le numéro du compte.
+- **API** : `/api/auth/signup`, `login`, `logout`, `me`, `providers`, `42`, `42/callback` ; `/api/users/me` (pseudo), `/api/users/me/avatar` (image), `/api/users/me/hero` (héros) ; `/api/avatars/<fichier>`. Un refus prévu (mot de passe faux, pseudo pris) répond `200` avec `{ ok: false, error }`. Un code d'erreur HTTP s'afficherait en rouge dans la console, et le sujet l'interdit.
 - **Connexion 42** : il faut une application sur l'intra (Redirect URI `https://localhost:8443/api/auth/42/callback`) et ses clés dans `.env` (`FT_CLIENT_ID`, `FT_CLIENT_SECRET`, voir `.env.example`). Sans clés, le bouton 42 est caché. Chaque membre de l'équipe doit avoir ces clés dans son propre `.env`. **Le secret de l'intra expire** : il faut alors copier le nouveau dans `.env`.
 
 ## Statistiques des parties
@@ -111,7 +111,7 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 | Jeu complet (majeur) | Aventure et course | Équilibrage, plus de boss |
 | Joueurs à distance (majeur) | Salons avec code, reconnexion | — |
 | Plus de 2 joueurs (majeur) | 1 à 5 par groupe, 2 groupes | — |
-| Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar, amis (demande à accepter), statut en ligne, profil public des joueurs | — |
+| Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar (héros ou image envoyée), amis (demande à accepter), statut en ligne, profil public des joueurs | — |
 | Interagir avec les autres joueurs (majeur) | Chat privé entre amis, profils, amis | — |
 | Chat avancé (mineur) | Blocage, invitation dans un salon, profil depuis le chat, historique gardé, « … écrit » et « Vu » | Notifications de partie dans le chat |
 | ORM (mineur) | Prisma 7 : comptes, sessions, parties, succès, amitiés, messages, blocages | — |

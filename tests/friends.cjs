@@ -95,6 +95,18 @@ async function main() {
   r = await bob.api('/api/friends');
   check('la demande disparaît aussi chez Bob', r.ok && r.friends.sent.length === 0);
 
+  // ---------- Avatar : un des 4 héros ----------
+  r = await alice.api('/api/auth/me');
+  check('sans choix : le héros du numéro de compte', r.me.avatarUrl === null && r.me.avatarHero === ['knight', 'wizard', 'huntress', 'fighter'][alice.id % 4]);
+  r = await alice.api('/api/users/me/hero', 'PUT', { hero: 'huntress' });
+  check('Alice choisit la Chasseresse', r.ok && r.me.avatarHero === 'huntress' && r.me.avatarUrl === null);
+  r = await alice.api('/api/users/me/hero', 'PUT', { hero: 'archmage' });
+  check('un monstre n’est pas un héros : refusé sans erreur 500', r.ok === false);
+  r = await alice.api('/api/users/me/hero', 'PUT', {});
+  check('sans héros : refusé', r.ok === false);
+  r = await bob.api(`/api/players/${alice.id}`);
+  check('les autres voient son héros', r.ok && r.profile.user.avatarHero === 'huntress');
+
   bob.socket.disconnect();
   finish();
 }

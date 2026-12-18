@@ -20,6 +20,7 @@ import {
   type StatsReply,
   type Totals,
 } from '@quiz/shared';
+import { avatarView } from '../accounts/avatars';
 import { PrismaService } from '../prisma.service';
 
 /** Une partie qui vient de finir, avec le compte de chaque joueur (null : invité). */
@@ -160,7 +161,7 @@ export class StatsService {
     const top = rankBy(kind, [...all].map(([userId, t]) => ({ ...t, userId }))).slice(0, LEADERBOARD_SIZE);
     const users = await this.prisma.user.findMany({
       where: { id: { in: top.map((t) => t.userId) } },
-      select: { id: true, username: true, avatar: true },
+      select: { id: true, username: true, avatar: true, avatarHero: true },
     });
     const userOf = new Map(users.map((u) => [u.id, u]));
     return {
@@ -172,7 +173,7 @@ export class StatsService {
           rank: t.rank,
           userId: t.userId,
           username: user.username,
-          avatarUrl: user.avatar ? `/api/avatars/${user.avatar}` : null,
+          ...avatarView(user),
           value: t.value,
           games: t.games,
           level: levelOf(t.xp),

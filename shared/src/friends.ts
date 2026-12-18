@@ -1,13 +1,15 @@
 // Amis et profils publics : réponses de l'API /api/friends et /api/players.
 
+import type { HeroId } from './rules';
 import type { AchievementView, MatchSummary, PlayerStats } from './stats';
 
 /** Ce que tout le monde peut voir d'un compte (jamais son email). */
 export interface PublicUser {
   id: number;
   username: string;
-  /** Adresse de l'avatar envoyé, ou null : avatar par défaut. */
+  /** Adresse de l'image envoyée, ou null : on dessine le héros `avatarHero`. */
   avatarUrl: string | null;
+  avatarHero: HeroId;
 }
 
 /** Un ami, et s'il est connecté en ce moment (au moins un onglet ouvert sur le jeu). */
