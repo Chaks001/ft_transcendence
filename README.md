@@ -2,18 +2,21 @@
 
 # Le Donjon du Savoir (The Dungeon of Knowledge)
 
-A cooperative, real-time multiplayer quiz in medieval pixel art. A party of 1 to 5 adventurers walks down a dungeon corridor. Every monster asks a general-knowledge question: each player votes **secretly**, and the **majority** answer is the party's answer.
+A cooperative, real-time multiplayer quiz in medieval pixel art. A party of 1 to 4 adventurers travels through the forest and the desert to reach the castle. Every monster asks a general-knowledge question: each player votes **secretly**, and the **majority** answer is the party's answer.
 
-- Right answer → the party strikes the monster (one heart).
-- Wrong answer, tie, or no vote → the monster strikes the party.
-- Small monsters have 1 heart, the boss 3, the final boss (the Archmage) 5. The party starts with 5 hearts.
-- On the way, an angel offers a gift, chosen by vote: **+1 max heart** or **full heal**.
+- Right answer → the party strikes the monster: 1 heart, 2 if every player was right.
+- Tie that includes the right answer (for example one right, one wrong at 2 players) → parry: nobody loses a heart.
+- Wrong answer, any other tie, or no vote → the monster strikes the party: 1 heart, 2 if nobody was right. A boss always strikes for 2.
+- Three game lengths: **short** (5 fights in the castle), **medium** (10: forest, then castle), **challenge** (20: forest, desert, castle).
+- Each region ends with a boss (Le Bocal, a swamp creature, and the fire worm), and the castle with Archimède, then Xavier Niel in challenge mode. Small monsters come in groups of 2 or 3 more and more often.
+- Small monsters have 1 heart each, bosses 3, final bosses 5. The party starts with 5 hearts.
+- In each region, an angel offers a gift, chosen by vote: **+1 max heart** or **full heal**.
 - Experience points: right answers, being right against the majority, defeated monsters, victory.
 
 Two modes:
 
 - **Adventure** (`coop`): one party against the dungeon, solo or with friends.
-- **Race** (`race`): two parties of real players, same path and same questions. The first to defeat the Archmage wins.
+- **Race** (`race`): two parties of real players, same path and same questions. The first to defeat the final boss wins.
 
 ## Instructions
 
@@ -42,6 +45,7 @@ npm run dev:client        # Vite on http://localhost:5173 (proxies /api and /soc
 ```sh
 npm test                                  # game rules, no network
 npm run test:e2e   # full game over the network (server must be running; other address: SERVER_URL)
+npm run simulate   # balance: plays thousands of games with the real rules (win rate, duration, where teams fall)
 node tests/bots.cjs ABCD 3 [team]         # 3 bot players join lobby ABCD and vote at random
 ```
 

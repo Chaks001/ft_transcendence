@@ -20,18 +20,56 @@ export const RECONNECT_GRACE_MS = 60_000;
 
 // ---------- Groupe ----------
 
-export const MAX_TEAM_SIZE = 5;
+/** 4 joueurs au plus par groupe : un par héros (chaque héros a son pouvoir, et n'est pris qu'une fois). */
+export const MAX_TEAM_SIZE = 4;
 /** Cœurs du groupe au départ. */
 export const TEAM_HEARTS = 5;
 
 export const HEROES = ['knight', 'wizard', 'huntress', 'fighter'] as const;
 export type HeroId = (typeof HEROES)[number];
+/** Vrai si `value` est l'un des 4 héros (pour vérifier ce qu'envoie le navigateur). */
+export function isHero(value: unknown): value is HeroId {
+  return typeof value === 'string' && (HEROES as readonly string[]).includes(value);
+}
+
+/** Héros d'un compte qui n'en a pas choisi comme avatar : toujours le même pour un compte. */
+export const defaultHero = (userId: number): HeroId => HEROES[userId % HEROES.length];
+
 export const HERO_NAMES: Record<HeroId, string> = {
   knight: 'Chevalier',
   wizard: 'Mage',
   huntress: 'Chasseresse',
   fighter: 'Bretteur',
 };
+
+/**
+ * Pouvoir de chaque héros : une seule fois par partie, pendant une question (avant le dévoilement).
+ * `used` : l'effet, montré à tout le groupe quand le pouvoir est lancé.
+ */
+export const HERO_POWERS: Record<HeroId, { name: string; description: string; used: string }> = {
+  wizard: {
+    name: 'Dissipation',
+    description: 'Retire 2 mauvaises réponses. Impossible sur une question à deux choix.',
+    used: 'Deux mauvaises réponses retirées.',
+  },
+  knight: {
+    name: 'Bouclier',
+    description: "Si la réponse est fausse, aucun cœur n'est perdu.",
+    used: 'Le bouclier est levé.',
+  },
+  huntress: {
+    name: 'Flèche',
+    description: 'Le monstre perd un cœur au dévoilement, que la réponse soit juste ou fausse.',
+    used: 'Une flèche est encochée.',
+  },
+  fighter: {
+    name: 'Feinte',
+    description: 'Change de question, sans perdre de cœur.',
+    used: 'Nouvelle question !',
+  },
+};
+/** Nombre de mauvaises réponses que retire le Mage. */
+export const WIZARD_REMOVES = 2;
 
 export type TeamId = 0 | 1;
 export const TEAM_NAMES: Record<TeamId, string> = { 0: 'Les Lions', 1: 'Les Dragons' };
@@ -73,37 +111,83 @@ export const MAX_CHOICES = 4;
  */
 export const TWO_CHOICE_PAIRS = [['Vrai', 'Faux']] as const;
 
+// ---------- Longueur de partie et décors ----------
+
+/** Les décors traversés, dans l'ordre : le but est toujours d'atteindre le château. */
+export type BiomeId = 'forest' | 'desert' | 'castle';
+export const BIOME_NAMES: Record<BiomeId, string> = { forest: 'La Forêt', desert: 'Le Désert', castle: 'Le Château' };
+
+export type GameLength = 'short' | 'medium' | 'challenge';
+/** Une partie : pour chaque décor, le nombre de petits monstres puis les boss qui le gardent. */
+export const GAME_LENGTHS: Record<GameLength, { name: string; description: string; legs: { biome: BiomeId; minions: number; bosses: MonsterId[] }[] }> = {
+  short: {
+    name: 'Courte',
+    description: '5 combats dans le château.',
+    legs: [{ biome: 'castle', minions: 3, bosses: ['castleBoss', 'archimede'] }],
+  },
+  medium: {
+    name: 'Moyenne',
+    description: '10 combats : la forêt, puis le château.',
+    legs: [
+      { biome: 'forest', minions: 4, bosses: ['swampThing'] },
+      { biome: 'castle', minions: 4, bosses: ['archimede'] },
+    ],
+  },
+  challenge: {
+    name: 'Challenge',
+    description: '20 combats : forêt, désert, puis château. Pour les plus braves.',
+    legs: [
+      { biome: 'forest', minions: 5, bosses: ['swampThing'] },
+      { biome: 'desert', minions: 5, bosses: ['worm'] },
+      { biome: 'castle', minions: 6, bosses: ['archimede', 'xavierNiel'] },
+    ],
+  },
+};
+
 // ---------- Monstres ----------
 
 export type MonsterRank = 'minion' | 'boss' | 'final';
 export interface MonsterInfo {
   name: string;
   rank: MonsterRank;
+  /** Personnage dessiné (client/src/game/art/characters.json), et sa taille par rapport à la normale. */
+  sprite: string;
+  size?: number;
+  /** Décors où ce petit monstre se rencontre. */
+  biomes?: BiomeId[];
+  /** Peut venir en groupe (2 ou 3). */
+  pack?: boolean;
+  /** Halo coloré autour du monstre, pour qu'un monstre sombre se détache du décor. */
+  glow?: number;
 }
 
 export const MONSTERS = {
-  skeleton: { name: 'Squelette', rank: 'minion' },
-  goblin: { name: 'Gobelin', rank: 'minion' },
-  mushroom: { name: 'Champignon', rank: 'minion' },
-  eye: { name: 'Œil volant', rank: 'minion' },
-  bat: { name: 'Chauve-souris', rank: 'minion' },
-  rat: { name: 'Rat géant', rank: 'minion' },
-  slime: { name: 'Gelée', rank: 'minion' },
-  mimic: { name: 'Coffre piégé', rank: 'minion' },
-  worm: { name: 'Ver de feu', rank: 'boss' },
-  sorcerer: { name: 'Sorcier noir', rank: 'boss' },
-  king: { name: 'Roi déchu', rank: 'boss' },
-  archmage: { name: "L'Archimage", rank: 'final' },
+  mushroom: { name: 'Champignon', rank: 'minion', sprite: 'mushroom', biomes: ['forest'], pack: true },
+  goblin: { name: 'Gobelin', rank: 'minion', sprite: 'goblin', biomes: ['forest', 'desert'], pack: true },
+  slime: { name: 'Gelée', rank: 'minion', sprite: 'slime', biomes: ['forest', 'castle'], pack: true },
+  bat: { name: 'Chauve-souris', rank: 'minion', sprite: 'bat', biomes: ['forest', 'desert', 'castle'], pack: true },
+  rat: { name: 'Rat géant', rank: 'minion', sprite: 'rat', biomes: ['desert', 'castle'], pack: true },
+  eye: { name: 'Œil volant', rank: 'minion', sprite: 'eye', biomes: ['desert', 'castle'], pack: true },
+  skeleton: { name: 'Squelette', rank: 'minion', sprite: 'skeleton', biomes: ['desert', 'castle'], pack: true },
+  mimic: { name: 'Coffre piégé', rank: 'minion', sprite: 'mimic', biomes: ['castle'] },
+  swampThing: { name: 'Le Bocal', rank: 'boss', sprite: 'swamp' },
+  worm: { name: 'Ver de feu', rank: 'boss', sprite: 'worm' },
+  castleBoss: { name: 'Roi déchu', rank: 'boss', sprite: 'king' },
+  archimede: { name: 'Archimède', rank: 'final', sprite: 'owl', glow: 0x7fe6ff },
+  xavierNiel: { name: 'Xavier Niel', rank: 'final', sprite: 'sorcerer', size: 1.25 },
 } as const satisfies Record<string, MonsterInfo>;
 export type MonsterId = keyof typeof MONSTERS;
+/** Fiche d'un monstre (avec les champs facultatifs). */
+export const monsterInfo = (id: MonsterId): MonsterInfo => MONSTERS[id];
 
-/** Bonnes réponses nécessaires pour vaincre un monstre, selon son rang. */
+/** Cœurs d'un monstre selon son rang (un groupe : 1 par monstre). */
 export const MONSTER_HEARTS: Record<MonsterRank, number> = { minion: 1, boss: 3, final: 5 };
 
-/** Parcours : 3 petits monstres, un boss, le boss final. L'ange s'intercale au hasard. */
-export const PATH_RANKS: MonsterRank[] = ['minion', 'minion', 'minion', 'boss', 'final'];
-/** Places possibles de l'ange (avant la rencontre de ce numéro, en comptant à partir de 0). */
-export const ANGEL_SLOTS = [2, 3, 4];
+/** Chance qu'une étape de petit monstre soit un groupe : elle grandit au fil du parcours (de 10 % à 55 %). */
+export const PACK_CHANCE = { start: 0.1, end: 0.55 };
+
+/** Dégâts d'un coup selon l'accord du groupe (voir la règle dans run.ts). */
+export const DAMAGE = { normal: 1, unanimous: 2, boss: 2 };
 
 // ---------- Ange ----------
 

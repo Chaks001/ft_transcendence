@@ -1,9 +1,10 @@
 # Prépare les images du quiz : copie des planches utiles, mesure des personnages, décor du couloir.
-# usage: python -I build_assets.py <dossier assets extraits> <racine du dépôt>
+# usage: python -I build_assets.py <dossier assets extraits> <racine du dépôt> [id ...]
+#   Avec des id (ex. : owl), seuls ces personnages sont refaits ; les autres et le décor ne bougent pas.
 import sys, os, json, shutil, random
-from PIL import Image
+from PIL import Image, ImageOps
 
-SRC, REPO = sys.argv[1], sys.argv[2]
+SRC, REPO, ONLY = sys.argv[1], sys.argv[2], sys.argv[3:]
 OUT = os.path.join(REPO, 'client', 'public', 'assets')
 MANIFEST = os.path.join(REPO, 'client', 'src', 'game', 'art', 'characters.json')
 
@@ -25,7 +26,18 @@ CHARS = {
   'sorcerer': ('evil-wizard/Sprites', 150, 140, 0, {'idle': ('Idle.png', 8, True), 'attack': ('Attack.png', 12, False), 'hit': ('Take Hit.png', 8, False), 'death': ('Death.png', 7, False)}),
   'king':     ('medieval-king-2/Sprites', 160, 132, 0, {'idle': ('Idle.png', 8, True), 'attack': ('Attack1.png', 10, False), 'hit': ('Take Hit.png', 8, False), 'death': ('Death.png', 8, False)}),
   'archmage': ('evil-wizard-2/Sprites', 250, 230, 0, {'idle': ('Idle.png', 8, True), 'attack': ('Attack1.png', 12, False), 'hit': ('Take hit.png', 8, False), 'death': ('Death.png', 7, False)}),
+  # Seulement l'animation de vol : l'attaque, le coup reçu et la chute sont faits en code (CorridorScene).
+  'owl':      ('dark-owl', 186, 150, 70, {'idle': ('aurigaascendedidlenoshadow-Sheet.png', 8, True)}),
+  # Images séparées (listes) : assemblées en planche. La mort est l'explosion du même pack.
+  'swamp':    ('gothicvania-swamp/Sprites', 40, 130, 0, {
+                 'idle': ([f'Thing/walk thing/thing{i}.png' for i in range(1, 5)], 7, True),
+                 'death': ([f'Enemy-Death/Explosion/Enemy-Death{i}.png' for i in range(1, 7)], 12, False)}),
 }
+
+# Planches dessinées tournées vers la gauche : chaque image est retournée pour regarder à droite comme les autres.
+FACING_LEFT = {'owl', 'swamp'}
+# Hauteur des cases quand une animation est faite d'images séparées (les pieds sont posés en bas de la case).
+CELL_HEIGHT = {'swamp': 50}
 
 # Agrandissement général des personnages dans le couloir.
 SIZE = 1.25
@@ -37,22 +49,43 @@ def bbox(im, fw):
         if b: box = b if box is None else (min(box[0],b[0]), min(box[1],b[1]), max(box[2],b[2]), max(box[3],b[3]))
     return box
 
+def load_sheet(cid, path, fw):
+    if isinstance(path, list):
+        frames = [Image.open(f).convert('RGBA') for f in path]
+        im = Image.new('RGBA', (fw * len(frames), CELL_HEIGHT[cid]))
+        for i, frame in enumerate(frames):
+            im.paste(frame, (i*fw + (fw - frame.width) // 2, im.height - frame.height))
+    else:
+        im = Image.open(path).convert('RGBA')
+    if cid in FACING_LEFT:
+        for i in range(im.width // fw):
+            box = (i*fw, 0, (i+1)*fw, im.height)
+            im.paste(ImageOps.mirror(im.crop(box)), box)
+    return im
+
 manifest = {}
+if ONLY:
+    with open(MANIFEST, encoding='utf-8') as f: manifest = json.load(f)
 for cid, (folder, fw, target, lift, anims) in CHARS.items():
+    if ONLY and cid not in ONLY: continue
     dest = os.path.join(OUT, 'characters', cid); os.makedirs(dest, exist_ok=True)
-    idle = Image.open(os.path.join(SRC, folder, anims['idle'][0])).convert('RGBA')
+    source = lambda file: [os.path.join(SRC, folder, f) for f in file] if isinstance(file, list) else os.path.join(SRC, folder, file)
+    idle = load_sheet(cid, source(anims['idle'][0]), fw)
     fh = idle.height
     l, t, r, b = bbox(idle, fw)
     entry = {'frameWidth': fw, 'frameHeight': fh, 'originX': round((l + r) / 2 / fw, 4), 'originY': round(b / fh, 4),
              'scale': round(target * SIZE / (b - t), 3), 'height': round(target * SIZE), 'lift': round(lift * SIZE), 'anims': {}}
     for name, (file, fps, loop) in anims.items():
-        im = Image.open(os.path.join(SRC, folder, file))
+        im = load_sheet(cid, source(file), fw)
         assert im.width % fw == 0 and im.height == fh, (cid, file, im.size)
-        shutil.copyfile(os.path.join(SRC, folder, file), os.path.join(dest, name + '.png'))
+        if cid in FACING_LEFT or isinstance(file, list): im.save(os.path.join(dest, name + '.png'))
+        else: shutil.copyfile(os.path.join(SRC, folder, file), os.path.join(dest, name + '.png'))
         entry['anims'][name] = {'frames': im.width // fw, 'fps': fps, 'loop': loop}
     manifest[cid] = entry
 os.makedirs(os.path.dirname(MANIFEST), exist_ok=True)
-with open(MANIFEST, 'w', encoding='utf-8') as f: json.dump(manifest, f, indent=2)
+with open(MANIFEST, 'w', encoding='utf-8', newline='\n') as f: json.dump(manifest, f, indent=2)
+if ONLY:
+    print('ok', ', '.join(ONLY)); sys.exit()
 
 # ---------- Décor (0x72 DungeonTileset II) ----------
 FR = os.path.join(SRC, '0x72', 'frames')

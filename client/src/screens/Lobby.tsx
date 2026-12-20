@@ -2,11 +2,14 @@ import { useState } from 'react';
 import {
   CATEGORIES,
   DIFFICULTIES,
+  GAME_LENGTHS,
   HEROES,
   HERO_NAMES,
+  HERO_POWERS,
   MAX_TEAM_SIZE,
   MODE_NAMES,
   TEAM_NAMES,
+  type GameLength,
   type LobbyPlayer,
   type LobbySettings,
   type LobbyState,
@@ -22,7 +25,12 @@ import Sprite from '../ui/Sprite';
 
 const MODE_TEXT: Record<Mode, string> = {
   coop: "Tout le monde ensemble contre le donjon.",
-  race: 'Deux groupes, mêmes questions : le premier à vaincre l’Archimage gagne.',
+  race: 'Deux groupes, mêmes questions : le premier à vaincre le boss final gagne.',
+};
+/** En solo, l'aventure se fait seul et la course est impossible. */
+const SOLO_MODE_TEXT: Record<Mode, string> = {
+  coop: 'Vous face au donjon.',
+  race: 'Se joue à plusieurs : créez un salon.',
 };
 
 /** Salle d'attente : code à partager, choix du héros, réglages de l'hôte, lancement. */
@@ -36,7 +44,15 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
   const isHost = !!me?.isHost;
   const race = settings.mode === 'race';
 
-  const changeSettings = (patch: Partial<LobbySettings>) => void send((ack) => socket.emit('lobby:setSettings', { ...settings, ...patch }, ack));
+  // Les réglages ne sont jamais `disabled` : un champ désactivé est dessiné en gris, coché ou non, et on ne verrait
+  // plus ce qui est choisi. À la place, un invité (ou une demande déjà en cours) ne déclenche simplement rien.
+  // Le serveur vérifie de toute façon que seul l'hôte peut changer les réglages.
+  const changeSettings = (patch: Partial<LobbySettings>) => {
+    if (!isHost || disabled) return;
+    void send((ack) => socket.emit('lobby:setSettings', { ...settings, ...patch }, ack));
+  };
+  /** Classes d'une option : l'hôte peut cliquer ; un invité voit le choix en clair et les autres options estompées. */
+  const optionLook = (chosen: boolean) => (isHost ? 'cursor-pointer' : `cursor-default ${chosen ? '' : 'opacity-50'}`);
 
   function toggleCategory(id: (typeof CATEGORIES)[number]['id']) {
     const categories = settings.categories.includes(id) ? settings.categories.filter((c) => c !== id) : [...settings.categories, id];
@@ -57,7 +73,8 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
         {((race ? [0, 1] : [0]) as TeamId[]).map((team) => (
           <TeamBox
             key={team}
-            title={race ? TEAM_NAMES[team] : 'Le groupe'}
+            title={race ? TEAM_NAMES[team] : lobby.solo ? 'Vous' : 'Le groupe'}
+            showCount={!lobby.solo}
             team={team}
             players={lobby.players.filter((p) => p.team === team)}
             me={me}
@@ -71,20 +88,38 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
       {me && (
         <div>
           <h3 className="text-xl font-semibold text-gold-400">Votre héros</h3>
+          <p className="text-sm text-parchment/70">
+            Chaque héros a un pouvoir, à lancer une fois par partie pendant une question.{' '}
+            {!lobby.solo && 'Un héros pris par un membre de votre groupe est grisé.'}
+          </p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {HEROES.map((hero) => {
               const chosen = me.hero === hero;
+              // Pris par un autre membre de mon groupe : on ne peut plus le choisir.
+              const owner = lobby.players.find((p) => p.id !== me.id && p.team === me.team && p.hero === hero);
+              const power = HERO_POWERS[hero];
               return (
                 <button
                   key={hero}
                   type="button"
-                  disabled={disabled}
+                  disabled={disabled || !!owner}
                   aria-pressed={chosen}
+                  title={owner ? `Déjà pris par ${owner.name}` : undefined}
                   onClick={() => !chosen && void send((ack) => socket.emit('lobby:setHero', hero, ack))}
-                  className={`flex flex-col items-center gap-2 border-[3px] border-ink px-2 pt-3 pb-2 shadow-[0_4px_0_var(--color-ink)] transition-colors ${chosen ? 'bg-gold-500/30 ring-4 ring-gold-400' : 'bg-stone-900 hover:bg-stone-700'}`}
+                  className={`flex flex-col items-center gap-1 border-[3px] border-ink px-2 pt-3 pb-2 shadow-[0_4px_0_var(--color-ink)] transition-colors ${
+                    chosen ? 'bg-gold-500/30 ring-4 ring-gold-400' : owner ? 'cursor-not-allowed bg-stone-950 opacity-50 grayscale' : 'bg-stone-900 hover:bg-stone-700'
+                  }`}
                 >
                   <Sprite id={hero} height={76} />
                   <span className="font-semibold">{HERO_NAMES[hero]}</span>
+                  {owner ? (
+                    <span className="text-sm text-parchment/80">Pris par {owner.name}</span>
+                  ) : (
+                    <span className="text-center text-sm leading-tight">
+                      <span className="text-gold-300">{power.name}</span>
+                      <span className="block text-parchment/70">{power.description}</span>
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -92,37 +127,69 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
         </div>
       )}
 
-      {/* Réglages (l'hôte seul peut les changer) */}
-      <div className="grid gap-4 border-[3px] border-ink bg-stone-950/60 p-4 lg:grid-cols-3">
-        <fieldset disabled={disabled || !isHost || lobby.solo} className="flex flex-col gap-2">
+      {/* Réglages (l'hôte seul peut les changer ; les invités les voient) */}
+      {!isHost && <p className="-mb-3 text-sm text-parchment/70">Seul l'hôte peut changer les réglages.</p>}
+      <div className="grid gap-4 border-[3px] border-ink bg-stone-950/60 p-4 sm:grid-cols-2 xl:grid-cols-4">
+        <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 font-semibold text-gold-400">Mode</legend>
-          {(['coop', 'race'] as Mode[]).map((mode) => (
-            <label key={mode} className={`flex cursor-pointer items-start gap-2 ${lobby.solo && mode === 'race' ? 'opacity-50' : ''}`}>
-              <input type="radio" name="mode" checked={settings.mode === mode} onChange={() => changeSettings({ mode })} className="mt-1 accent-gold-400" />
+          {(['coop', 'race'] as Mode[]).map((mode) => {
+            // En solo, seule la course est désactivée (elle y est impossible) : « Aventure » reste en doré.
+            const impossible = lobby.solo && mode === 'race';
+            const chosen = settings.mode === mode;
+            return (
+              <label key={mode} className={`flex items-start gap-2 ${impossible ? 'cursor-not-allowed opacity-50' : optionLook(chosen)}`}>
+                <input
+                  type="radio"
+                  name="mode"
+                  checked={chosen}
+                  disabled={impossible}
+                  aria-disabled={!isHost}
+                  onChange={() => changeSettings({ mode })}
+                  className="mt-1 accent-gold-400"
+                />
+                <span>
+                  <span className="font-semibold">{MODE_NAMES[mode]}</span>
+                  <span className="block text-sm text-parchment/70">{(lobby.solo ? SOLO_MODE_TEXT : MODE_TEXT)[mode]}</span>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 font-semibold text-gold-400">Longueur</legend>
+          {(Object.keys(GAME_LENGTHS) as GameLength[]).map((length) => (
+            <label key={length} className={`flex items-start gap-2 ${optionLook(settings.length === length)}`}>
+              <input type="radio" name="length" checked={settings.length === length} onChange={() => changeSettings({ length })} className="mt-1 accent-gold-400" />
               <span>
-                <span className="font-semibold">{MODE_NAMES[mode]}</span>
-                <span className="block text-sm text-parchment/70">{MODE_TEXT[mode]}</span>
+                <span className="font-semibold">{GAME_LENGTHS[length].name}</span>
+                <span className="block text-sm text-parchment/70">{GAME_LENGTHS[length].description}</span>
               </span>
             </label>
           ))}
         </fieldset>
-        <fieldset disabled={disabled || !isHost} className="flex flex-col gap-2">
+        <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 font-semibold text-gold-400">Catégories</legend>
-          {CATEGORIES.map(({ id, name }) => (
-            <label key={id} className="flex cursor-pointer items-center gap-2">
-              <input type="checkbox" name="categories" value={id} checked={settings.categories.includes(id)} onChange={() => toggleCategory(id)} className="accent-gold-400" />
-              {name}
-            </label>
-          ))}
+          {CATEGORIES.map(({ id, name }) => {
+            const chosen = settings.categories.includes(id);
+            return (
+              <label key={id} className={`flex items-center gap-2 ${optionLook(chosen)}`}>
+                <input type="checkbox" name="categories" value={id} checked={chosen} aria-disabled={!isHost} onChange={() => toggleCategory(id)} className="accent-gold-400" />
+                {name}
+              </label>
+            );
+          })}
         </fieldset>
-        <fieldset disabled={disabled || !isHost} className="flex flex-col gap-2">
+        <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 font-semibold text-gold-400">Difficulté</legend>
-          {DIFFICULTIES.map(({ id, name }) => (
-            <label key={id} className="flex cursor-pointer items-center gap-2">
-              <input type="radio" name="difficulty" checked={settings.difficulty === id} onChange={() => changeSettings({ difficulty: id })} className="accent-gold-400" />
-              {name}
-            </label>
-          ))}
+          {DIFFICULTIES.map(({ id, name }) => {
+            const chosen = settings.difficulty === id;
+            return (
+              <label key={id} className={`flex items-center gap-2 ${optionLook(chosen)}`}>
+                <input type="radio" name="difficulty" checked={chosen} aria-disabled={!isHost} onChange={() => changeSettings({ difficulty: id })} className="accent-gold-400" />
+                {name}
+              </label>
+            );
+          })}
         </fieldset>
       </div>
 
@@ -140,6 +207,7 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
 
 function TeamBox({
   title,
+  showCount,
   team,
   players,
   me,
@@ -147,6 +215,8 @@ function TeamBox({
   onJoin,
 }: {
   title: string;
+  /** Affiche « 1/5 » à côté du titre (inutile en solo). */
+  showCount: boolean;
   team: TeamId;
   players: LobbyPlayer[];
   me: LobbyPlayer | undefined;
@@ -157,7 +227,12 @@ function TeamBox({
     <div className={`border-[3px] border-ink p-4 ${team === 1 ? 'bg-blood-700/30' : 'bg-stone-950/50'}`}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xl font-semibold text-gold-400">
-          {title} <span className="text-parchment/60">{players.length}/{MAX_TEAM_SIZE}</span>
+          {title}{' '}
+          {showCount && (
+            <span className="text-parchment/60">
+              {players.length}/{MAX_TEAM_SIZE}
+            </span>
+          )}
         </h3>
         {canJoin && players.length < MAX_TEAM_SIZE && (
           <Button variant="secondary" className="px-3 py-1 text-base" onClick={onJoin}>

@@ -1,22 +1,28 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   ANGEL_GIFTS,
+  BIOME_NAMES,
   CATEGORIES,
   DIFFICULTIES,
+  HERO_POWERS,
   type AngelGift,
+  type BiomeId,
   type GameView,
   type PathStep,
   type TeamPlayerView,
   type TeamView,
+  type Victory,
 } from '@quiz/shared';
 import { socket } from '../net/socket';
-import { useStore } from '../net/store';
+import { useSolo, useStore } from '../net/store';
 import { useRequest } from '../net/useRequest';
 import { playSample, playTick } from '../sound';
+import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
 import Hearts from '../ui/Hearts';
 import Sprite from '../ui/Sprite';
 import XpBar from '../ui/XpBar';
+import { teamLabel } from '../teamLabel';
 
 // Phaser est lourd : il n'est chargé qu'au lancement de la première partie.
 const GameCanvas = lazy(() => import('../game/GameCanvas'));
@@ -38,33 +44,144 @@ function useRemainingMs(team: TeamView, active: boolean): number {
 /** La partie : couloir du groupe, barre d'état, question ou ange. En course, le couloir adverse à côté. */
 export default function GameScreen() {
   const game = useStore((s) => s.game);
+  const [confirmingQuit, setConfirmingQuit] = useState(false);
+  const notices = useNotices(game);
   if (!game) return <p className="text-gold-300">Ouverture des portes du donjon…</p>;
   const [mine, rival] = game.teams;
   return (
-    <section className="flex w-full max-w-6xl flex-col gap-4">
-      <StatusBar team={mine} game={game} />
-      <div className="panel relative mx-auto w-full max-w-[calc(56vh*2)] overflow-hidden">
-        <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
-          <GameCanvas team={mine.team} primary />
-        </Suspense>
-        <PhaseBanner team={mine} />
+    <>
+      {/* inert : pendant la confirmation, le jeu derrière ne répond plus à la souris ni au clavier. */}
+      {/* L'écran de jeu remplit la hauteur restante de la fenêtre (flex-1), sans déborder (min-h-0). */}
+      <section className="flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-4" inert={confirmingQuit}>
+        <StatusBar team={mine} game={game} onQuit={() => setConfirmingQuit(true)} />
+        {/*
+          Le décor prend toute la place laissée par la barre d'état et le panneau du bas (flex-1), avec un minimum.
+          [container-type:size] : ses enfants peuvent se mesurer à lui (unités cqw / cqh).
+        */}
+        <div className="flex min-h-[160px] flex-1 justify-center [container-type:size]">
+          {/* Le plus grand rectangle 2:1 qui tient dans la place : largeur = min(toute la largeur, 2 × la hauteur). */}
+          <div className="panel relative h-fit w-[min(100cqw,200cqh)] overflow-hidden">
+            <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
+              <GameCanvas team={mine.team} primary />
+            </Suspense>
+            <PhaseBanner team={mine} />
+            <Notices messages={notices} />
+          </div>
+        </div>
+        {/* Hauteur minimale = celle d'une question : le décor garde la même taille entre la marche et les questions. */}
+        <div className={`grid min-h-[17.5rem] shrink-0 gap-6 ${rival ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
+          <ActionPanel team={mine} game={game} />
+          {rival && <RivalPanel team={rival} />}
+        </div>
+      </section>
+      {confirmingQuit && <QuitDialog onCancel={() => setConfirmingQuit(false)} />}
+    </>
+  );
+}
+
+// ---------- Quitter la partie ----------
+
+/** Fenêtre de confirmation : on ne quitte pas une partie sur un clic malheureux. */
+function QuitDialog({ onCancel }: { onCancel: () => void }) {
+  const connected = useStore((s) => s.connected);
+  const solo = useSolo();
+  return (
+    // Clic sur le fond sombre : on annule.
+    <div onClick={onCancel} className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/85 p-4">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="quit-title"
+        aria-describedby="quit-text"
+        // tabIndex -1 : un clic dans la fenêtre lui donne le focus, et les touches restent donc ici.
+        tabIndex={-1}
+        // Le clic dans la fenêtre ne doit pas remonter jusqu'au fond (qui annulerait).
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          // Sans cela, les touches 1 à 4 voteraient encore dans la question derrière la fenêtre.
+          event.stopPropagation();
+          if (event.key === 'Escape') onCancel();
+        }}
+        className="panel flex max-w-md flex-col gap-4 p-6 text-center outline-none [animation:pop-in_0.2s_ease-out]"
+      >
+        <h2 id="quit-title" className="title-gothic text-5xl">
+          Quitter la partie ?
+        </h2>
+        <p id="quit-text">
+          {solo ? "L'aventure s'arrêtera ici" : 'Votre groupe continuera sans vous'} et la partie comptera comme une défaite.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3">
+          {/* Le choix sans risque a le focus : Entrée par réflexe ne fait pas quitter. */}
+          <Button autoFocus onClick={onCancel}>
+            Continuer à jouer
+          </Button>
+          <Button variant="danger" disabled={!connected} onClick={() => socket.emit('lobby:leave')}>
+            Quitter
+          </Button>
+        </div>
+        {!connected && <p className="text-sm text-blood-400">Connexion au serveur perdue : impossible de quitter proprement.</p>}
       </div>
-      <div className={`grid gap-6 ${rival ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
-        <ActionPanel team={mine} game={game} />
-        {rival && <RivalPanel team={rival} />}
-      </div>
-    </section>
+    </div>
+  );
+}
+
+/** Garde à l'écran, quelques secondes, les messages de passage : départs, pouvoirs lancés. */
+const NOTICE_MS = 5000;
+
+/**
+ * Compare chaque état reçu au précédent pour en tirer des messages : un joueur a quitté la partie,
+ * ou un membre du groupe vient de lancer son pouvoir.
+ */
+function useNotices(game: GameView | null): string[] {
+  const [messages, setMessages] = useState<string[]>([]);
+  // Joueurs vus dans l'état précédent. Un ref ne redessine pas l'écran quand il change.
+  const previous = useRef<Map<string, TeamPlayerView> | null>(null);
+  useEffect(() => {
+    if (!game) return;
+    const current = new Map(game.teams.flatMap((t) => t.players.map((p) => [p.id, p] as const)));
+    const before = previous.current;
+    previous.current = current;
+    if (!before) return; // Premier état reçu : rien ne s'est encore passé.
+    const gone = [...before.values()].filter((p) => !current.has(p.id) && p.id !== game.you.id).map((p) => `${p.name} a quitté la partie`);
+    // Pouvoirs : seulement ceux de son propre groupe (le premier de la liste).
+    const powers = game.teams[0].players
+      .filter((p) => p.powerUsed && before.get(p.id)?.powerUsed === false)
+      .map((p) => `${p.id === game.you.id ? 'Vous' : p.name} : ${HERO_POWERS[p.hero].name} ! ${HERO_POWERS[p.hero].used}`);
+    const fresh = [...gone, ...powers];
+    if (fresh.length === 0) return;
+    setMessages((list) => [...list, ...fresh]);
+    // Chaque message disparaît seul. Pas de nettoyage du minuteur : retirer un message déjà retiré ne fait rien.
+    setTimeout(() => setMessages((list) => list.filter((m) => !fresh.includes(m))), NOTICE_MS);
+  }, [game]);
+  return messages;
+}
+
+function Notices({ messages }: { messages: string[] }) {
+  if (messages.length === 0) return null;
+  return (
+    // Par-dessus le haut du décor : un message de passage ne doit pas pousser le reste de l'écran.
+    <div role="status" className="pointer-events-none absolute inset-x-0 top-2 flex flex-col items-center gap-1">
+      {messages.map((message, i) => (
+        <p key={`${message}-${i}`} className="border-2 border-ink bg-stone-900 px-3 py-1 text-sm font-semibold [animation:pop-in_0.25s_ease-out]">
+          {message}
+        </p>
+      ))}
+    </div>
   );
 }
 
 // ---------- Barre d'état ----------
 
-function StatusBar({ team, game }: { team: TeamView; game: GameView }) {
+function StatusBar({ team, game, onQuit }: { team: TeamView; game: GameView; onQuit: () => void }) {
   const xp = team.players.find((p) => p.id === game.you.id)?.xp ?? 0;
+  const solo = useSolo();
+  let label = 'Le groupe';
+  if (game.mode === 'race') label = teamLabel(team.name, team.players).label;
+  else if (solo) label = 'Vos cœurs';
   return (
-    <div className="panel flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
+    <div className="panel flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2">
       <div className="flex items-center gap-3">
-        <span className="font-semibold text-gold-400">{game.mode === 'race' ? team.name : 'Le groupe'}</span>
+        <span className="font-semibold text-gold-400">{label}</span>
         <Hearts value={team.hearts} max={team.maxHearts} />
       </div>
       <PathProgress team={team} />
@@ -72,81 +189,128 @@ function StatusBar({ team, game }: { team: TeamView; game: GameView }) {
         <XpBar xp={xp} />
         <span className="text-sm text-parchment/70">{xp} XP</span>
       </div>
+      {/* Pendant l'animation de fin, le résultat est acquis : l'écran de résultat, juste après, a son propre bouton. */}
+      {team.phase !== 'won' && team.phase !== 'lost' && (
+        <Button variant="danger" onClick={onQuit} className="px-3 py-1 text-base">
+          Quitter
+        </Button>
+      )}
     </div>
   );
 }
 
-/** Nom et symbole d'une case du parcours (les monstres ordinaires montrent leur numéro). */
+/** Nom et symbole d'une case du parcours (les monstres ordinaires montrent leur numéro de combat). */
 function stepLook(step: PathStep): { label: string; icon?: string } {
   if (step.kind === 'angel') return { label: 'Ange', icon: '✚' };
   if (step.rank === 'final') return { label: 'Boss final', icon: '♛' };
   if (step.rank === 'boss') return { label: 'Boss', icon: '☠' };
-  return { label: 'Monstre' };
+  return { label: step.count > 1 ? `Groupe de ${step.count} monstres` : 'Monstre' };
 }
 
-/** Le parcours : une case par rencontre, celle en cours en surbrillance. */
+/** Le parcours, région par région : une case par rencontre, celle en cours en surbrillance. */
 function PathProgress({ team }: { team: TeamView }) {
+  const compact = team.path.length > 8;
+  const legs: { biome: BiomeId; steps: { step: PathStep; index: number; fight: number }[] }[] = [];
+  let fight = 0;
+  team.path.forEach((step, index) => {
+    if (step.kind === 'monster') fight++;
+    const last = legs.at(-1);
+    if (last?.biome === step.biome) last.steps.push({ step, index, fight });
+    else legs.push({ biome: step.biome, steps: [{ step, index, fight }] });
+  });
   return (
-    <ol className="flex items-center gap-1" aria-label={`Étape ${team.step + 1} sur ${team.path.length}`}>
-      {team.path.map((step, i) => {
-        const done = i < team.step || (i === team.step && team.phase === 'won');
-        const current = i === team.step && !done;
-        const { label, icon } = stepLook(step);
-        return (
-          <li key={i} className="flex items-center gap-1">
-            {i > 0 && <span className={`h-1 w-4 ${i <= team.step ? 'bg-gold-500' : 'bg-stone-600'}`} />}
-            <span
-              title={label}
-              className={`flex h-9 min-w-9 items-center justify-center border-2 border-ink px-1 text-sm font-semibold ${
-                current ? 'bg-gold-400 text-ink ring-2 ring-gold-300' : done ? 'bg-stone-600 text-parchment/60 line-through' : 'bg-stone-900 text-parchment/80'
-              }`}
-            >
-              {icon ?? i + 1}
-            </span>
-          </li>
-        );
-      })}
+    <ol className="flex flex-wrap items-end gap-x-3 gap-y-1" aria-label={`Étape ${team.step + 1} sur ${team.path.length}`}>
+      {legs.map(({ biome, steps }) => (
+        <li key={biome} className="flex flex-col gap-0.5">
+          {legs.length > 1 && <span className="text-xs text-gold-300">{BIOME_NAMES[biome]}</span>}
+          <ol className="flex items-center gap-1">
+            {steps.map(({ step, index, fight }) => {
+              const done = index < team.step || (index === team.step && team.phase === 'won');
+              const current = index === team.step && !done;
+              const { label, icon } = stepLook(step);
+              return (
+                <li
+                  key={index}
+                  title={label}
+                  className={`flex items-center justify-center border-2 border-ink font-semibold ${compact ? 'h-7 min-w-7 px-0.5 text-xs' : 'h-8 min-w-8 px-1 text-sm'} ${
+                    current ? 'bg-gold-400 text-ink ring-2 ring-gold-300' : done ? 'bg-stone-600 text-parchment/60 line-through' : 'bg-stone-900 text-parchment/80'
+                  }`}
+                >
+                  {icon ?? fight}
+                </li>
+              );
+            })}
+          </ol>
+        </li>
+      ))}
     </ol>
   );
 }
 
 /** Grand message au milieu du couloir : résultat d'un vote, victoire, défaite. */
 function PhaseBanner({ team }: { team: TeamView }) {
+  const solo = useSolo();
   let text: string | null = null;
   let tone = 'text-gold-400';
-  if (team.phase === 'reveal' && team.reveal) {
-    const { outcome, teamAnswer, killed } = team.reveal;
-    if (outcome === 'hit') text = killed ? `${team.monster?.name ?? 'Le monstre'} est vaincu !` : 'Bonne réponse !';
+  const step = team.path[team.step];
+  const newRegion = team.step === 0 || team.path[team.step - 1].biome !== step.biome;
+  if (team.phase === 'walk' && newRegion) text = BIOME_NAMES[step.biome];
+  else if (team.phase === 'reveal' && team.reveal) {
+    const { outcome, teamAnswer, killed, damage, shield } = team.reveal;
+    const group = (team.monster?.count ?? 1) > 1;
+    // Vaincu par la bonne réponse, ou par la flèche de la Chasseresse malgré une erreur.
+    if (killed) text = group ? 'Tous vaincus !' : `${team.monster?.name ?? 'Le monstre'} tombe !`;
+    else if (outcome === 'hit') text = damage > 1 ? 'Coup double !' : 'Bonne réponse !';
+    else if (outcome === 'parry') {
+      text = 'Parade !';
+      tone = 'text-parchment';
+    } else if (shield) text = 'Le bouclier tient bon !';
     else {
       tone = 'text-blood-400';
-      text = teamAnswer === null ? (Object.values(team.reveal.votes).every((v) => v === null) ? 'Personne n’a répondu…' : 'Pas de majorité !') : 'Mauvaise réponse !';
+      // Seul, il n'y a jamais d'égalité : pas de réponse veut dire que le temps est écoulé.
+      if (teamAnswer !== null) text = damage > 1 && team.monster?.rank === 'minion' ? 'Tous faux : double coup !' : 'Mauvaise réponse !';
+      else if (solo) text = 'Temps écoulé…';
+      else text = Object.values(team.reveal.votes).every((v) => v === null) ? 'Personne n’a répondu…' : 'Pas de majorité !';
     }
   } else if (team.phase === 'won') text = 'Victoire !';
   else if (team.phase === 'lost') {
-    text = 'Le groupe est tombé…';
+    text = solo ? 'Le donjon l’emporte…' : 'Le groupe est tombé…';
     tone = 'text-blood-400';
   } else if (team.phase === 'angelReveal' && team.angelGift) text = ANGEL_GIFTS[team.angelGift].name + ' !';
   if (!text) return null;
   return (
     <div key={team.beat} className="pointer-events-none absolute inset-x-0 top-[12%] flex justify-center [animation:pop-in_0.35s_ease-out]">
-      <p className={`title-gothic text-center text-6xl sm:text-7xl ${tone}`}>{text}</p>
+      <p className={`title-gothic text-center text-[clamp(2.5rem,14cqh,4.5rem)] ${tone}`}>{text}</p>
     </div>
   );
 }
 
 // ---------- Question, ange, marche ----------
 
+/** Texte de victoire : le boss final n'est vaincu que si le groupe l'a vraiment affronté. */
+const VICTORY_TEXT: Record<Victory, string> = {
+  boss: 'Le boss final est vaincu !',
+  rivalFell: 'Victoire ! Vos rivaux sont tombés.',
+  rivalLeft: 'Victoire ! Vos rivaux ont quitté la partie.',
+};
+
 function ActionPanel({ team, game }: { team: TeamView; game: GameView }) {
+  // Un hook s'appelle toujours avant les `return` anticipés (règle des hooks).
+  const solo = useSolo();
   if ((team.phase === 'question' || team.phase === 'reveal') && team.question) return <QuestionPanel team={team} game={game} />;
   if (team.phase === 'angel' || team.phase === 'angelReveal') return <AngelPanel team={team} game={game} />;
-  let text = 'Le groupe avance dans le couloir…';
+  let text = solo ? 'Vous avancez dans le couloir…' : 'Le groupe avance dans le couloir…';
   if (team.phase === 'walk') {
     const step = team.path[team.step];
-    text = step.kind === 'angel' ? 'Une lumière brille au bout du couloir…' : `${team.monster?.name ?? 'Un monstre'} approche !`;
-  } else if (team.phase === 'won') text = "L'Archimage est vaincu !";
+    const monster = team.monster;
+    if (step.kind === 'angel') text = 'Une lumière brille au bout du chemin…';
+    else if (monster && monster.count > 1) text = `${monster.name} ×${monster.count} approchent !`;
+    else text = `${monster?.name ?? 'Un monstre'} approche !`;
+  } else if (team.phase === 'won')
+    text = team.victory && team.victory !== 'boss' ? VICTORY_TEXT[team.victory] : `Victoire sur ${team.monster?.name ?? 'le boss final'} !`;
   else if (team.phase === 'lost') text = 'Plus aucun cœur…';
   return (
-    <div className="panel flex min-h-48 items-center justify-center p-6">
+    <div className="panel flex items-center justify-center p-6">
       <p className="title-gothic text-center text-5xl">{text}</p>
     </div>
   );
@@ -182,7 +346,7 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
   const difficulty = DIFFICULTIES.find((d) => d.id === question.difficulty)?.name;
 
   async function vote(choice: number) {
-    if (reveal || choice === myVote) return;
+    if (reveal || choice === myVote || question.removed.includes(choice)) return;
     playSample('select', 0.4);
     await send((ack) => socket.emit('game:vote', choice, ack));
   }
@@ -201,49 +365,95 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
   const votersOf = (choice: number) => (reveal ? team.players.filter((p) => reveal.votes[p.id] === choice) : []);
 
   return (
-    <div className="panel flex flex-col gap-4 p-5 sm:p-6">
+    <div className="panel flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="border-2 border-ink bg-stone-950 px-2 py-0.5 font-semibold text-gold-300">
           {category} · {difficulty}
         </span>
-        <span className="text-parchment/70">
+        {question.shield && <PowerBadge text="Bouclier levé" />}
+        {question.arrow && <PowerBadge text="Flèche encochée" />}
+        <span className="ml-auto text-parchment/70">
           Question {question.number} · {team.monster?.name} pose la question
         </span>
       </div>
-      <h3 className="text-2xl leading-snug font-semibold sm:text-3xl">{question.text}</h3>
-      {question.image && (
-        <img src={`/assets/quiz/${question.image}`} alt="" className="mx-auto max-h-64 max-w-full border-[3px] border-ink object-contain" />
-      )}
-      <Timer team={team} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        {question.choices.map((choice, i) => {
-          const mine = myVote === i;
-          let look = mine ? 'bg-gold-400 text-ink' : 'bg-stone-700 hover:bg-stone-600';
-          if (reveal) {
-            if (i === reveal.correct) look = 'bg-emerald-600 text-parchment';
-            else if (i === reveal.teamAnswer || mine) look = 'bg-blood-500 text-parchment';
-            else look = 'bg-stone-800 text-parchment/50';
-          }
-          const voters = votersOf(i);
-          return (
-            <button
-              key={i}
-              type="button"
-              disabled={!!reveal}
-              onClick={() => void vote(i)}
-              aria-pressed={mine}
-              className={`relative flex min-h-16 items-center gap-3 border-[3px] border-ink px-3 py-2 text-left text-lg font-semibold shadow-[0_4px_0_var(--color-ink)] transition-colors active:translate-y-1 active:shadow-none disabled:active:translate-y-0 ${look} ${
-                reveal && i === reveal.teamAnswer ? 'ring-4 ring-gold-300' : ''
-              }`}
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-ink bg-stone-950 text-gold-300">{LETTERS[i]}</span>
-              <span className="flex-1">{choice}</span>
-              {voters.length > 0 && <VoterIcons voters={voters} />}
-            </button>
-          );
-        })}
+      {/* L'image se met à droite de la question et des réponses (pas en dessous) : le panneau ne grandit presque pas. */}
+      <div className="flex gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <h3 className="text-xl leading-snug font-semibold sm:text-2xl">{question.text}</h3>
+          <Timer team={team} />
+          <div className="grid gap-2 sm:grid-cols-2">
+            {question.choices.map((choice, i) => {
+              const mine = myVote === i;
+              // Retirée par le Mage : on la voit encore (la grille reste en 2 × 2), barrée.
+              const removed = question.removed.includes(i);
+              let look = mine ? 'bg-gold-400 text-ink' : 'bg-stone-700 hover:bg-stone-600';
+              if (removed) look = 'bg-stone-950 text-parchment/30 line-through';
+              if (reveal) {
+                if (i === reveal.correct) look = 'bg-emerald-600 text-parchment';
+                else if (i === reveal.teamAnswer || mine) look = 'bg-blood-500 text-parchment';
+                else look = 'bg-stone-800 text-parchment/50';
+              }
+              const voters = votersOf(i);
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  disabled={!!reveal || removed}
+                  onClick={() => void vote(i)}
+                  aria-pressed={mine}
+                  className={`relative flex min-h-14 items-center gap-3 border-[3px] border-ink px-3 py-1.5 text-left text-lg font-semibold shadow-[0_4px_0_var(--color-ink)] transition-colors active:translate-y-1 active:shadow-none disabled:active:translate-y-0 ${look} ${
+                    reveal && i === reveal.teamAnswer ? 'ring-4 ring-gold-300' : ''
+                  }`}
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-ink bg-stone-950 text-gold-300">{LETTERS[i]}</span>
+                  <span className="flex-1">{choice}</span>
+                  {voters.length > 0 && <VoterIcons voters={voters} />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        {question.image && (
+          <img src={`/assets/quiz/${question.image}`} alt="" className="max-h-56 w-auto max-w-[30%] self-center border-[3px] border-ink object-contain" />
+        )}
       </div>
-      <VoteStatus team={team} reveal={!!reveal} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <VoteStatus team={team} reveal={!!reveal} />
+        <PowerButton team={team} game={game} />
+      </div>
+      <ErrorMessage error={error} />
+    </div>
+  );
+}
+
+/** Rappel d'un pouvoir en attente pour cette question (bouclier, flèche). */
+function PowerBadge({ text }: { text: string }) {
+  return <span className="border-2 border-ink bg-gold-500/30 px-2 py-0.5 font-semibold text-gold-300">{text}</span>;
+}
+
+/** Le pouvoir de son héros : une fois par partie, pendant une question. */
+function PowerButton({ team, game }: { team: TeamView; game: GameView }) {
+  const { send, error } = useRequest();
+  const connected = useStore((s) => s.connected);
+  const me = team.players.find((p) => p.id === game.you.id);
+  const question = team.question;
+  if (!me || !question) return null;
+  const power = HERO_POWERS[me.hero];
+  // Le Mage ne peut rien retirer d'une question à deux choix : il donnerait la réponse.
+  const useless = me.hero === 'wizard' && question.choices.length < 4;
+  let label = power.name;
+  if (me.powerUsed) label = `${power.name} (utilisé)`;
+  else if (useless) label = `${power.name} (pas sur Vrai ou Faux)`;
+  return (
+    <div className="ml-auto flex flex-col items-end gap-1">
+      <Button
+        disabled={me.powerUsed || useless || team.phase !== 'question' || !connected}
+        title={power.description}
+        onClick={() => void send((ack) => socket.emit('game:power', ack))}
+        className="px-3 py-1 text-base"
+      >
+        Pouvoir : {label}
+      </Button>
       <ErrorMessage error={error} />
     </div>
   );
@@ -277,6 +487,7 @@ function AngelPanel({ team, game }: { team: TeamView; game: GameView }) {
   const revealing = team.phase === 'angelReveal';
   const myVote = game.you.angelVote;
   const { send, error } = useRequest();
+  const solo = useSolo();
 
   async function vote(gift: AngelGift) {
     if (revealing || gift === myVote) return;
@@ -285,9 +496,11 @@ function AngelPanel({ team, game }: { team: TeamView; game: GameView }) {
   }
 
   return (
-    <div className="panel flex flex-col gap-4 p-5 sm:p-6">
-      <h3 className="title-gothic text-5xl">Un ange vous offre son aide</h3>
-      <p className="text-parchment/80">Choisissez ensemble son cadeau. En cas d'égalité, l'ange décide.</p>
+    <div className="panel flex flex-col gap-3 p-4">
+      <h3 className="title-gothic text-4xl">Un ange vous offre son aide</h3>
+      <p className="text-parchment/80">
+        {solo ? "Choisissez son cadeau. Sans réponse, l'ange décide pour vous." : "Choisissez ensemble son cadeau. En cas d'égalité, l'ange décide."}
+      </p>
       {!revealing && <Timer team={team} />}
       <div className="grid gap-3 sm:grid-cols-2">
         {(Object.keys(ANGEL_GIFTS) as AngelGift[]).map((gift) => {
@@ -321,10 +534,11 @@ function AngelPanel({ team, game }: { team: TeamView; game: GameView }) {
 // ---------- Course : le groupe adverse ----------
 
 function RivalPanel({ team }: { team: TeamView }) {
+  const rival = teamLabel(team.name, team.players);
   return (
     <aside className="panel flex flex-col gap-3 p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold text-blood-400">{team.name}</span>
+        <span className="font-semibold text-blood-400">{rival.label}</span>
         <span className="text-sm text-parchment/70">
           Étape {Math.min(team.step + 1, team.path.length)} / {team.path.length}
         </span>
@@ -336,7 +550,9 @@ function RivalPanel({ team }: { team: TeamView }) {
       </div>
       <Hearts value={team.hearts} max={team.maxHearts} size={20} />
       <p className="text-sm text-parchment/70">
-        {team.correctAnswers} bonne{team.correctAnswers > 1 ? 's' : ''} réponse{team.correctAnswers > 1 ? 's' : ''} · {team.players.map((p) => p.name).join(', ')}
+        {team.correctAnswers} bonne{team.correctAnswers > 1 ? 's' : ''} réponse{team.correctAnswers > 1 ? 's' : ''}
+        {/* Un joueur seul a déjà son pseudo en titre : inutile de le répéter. */}
+        {!rival.single && ` · ${team.players.map((p) => p.name).join(', ')}`}
       </p>
     </aside>
   );

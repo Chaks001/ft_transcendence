@@ -10,8 +10,10 @@ server/src/generated/
 # Avatars envoyés en développement
 server/data/
 
-# Secrets
+# Secrets : tous les fichiers .env (.env, .env.local, .env.prod…), sauf le modèle .env.example
 .env
+.env.*
+!.env.example
 
 # OS / éditeurs
 .DS_Store

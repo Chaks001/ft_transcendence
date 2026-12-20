@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CODE_LENGTH, NAME_MAX_LENGTH, NAME_PATTERN, NAME_RULE, type Ack } from '@quiz/shared';
+import { CODE_LENGTH, MAX_TEAM_SIZE, NAME_MAX_LENGTH, NAME_PATTERN, NAME_RULE, type Ack } from '@quiz/shared';
 import { useAccount } from '../net/account';
 import { socket } from '../net/socket';
 import { useStore } from '../net/store';
@@ -14,7 +14,7 @@ const NAME_KEY = 'quiz-pseudo';
 const RULES = [
   { title: 'Une question par coup', text: 'Chaque monstre vous pose une question de culture générale.' },
   { title: 'Vote secret', text: 'Chacun répond sans voir les autres. La majorité décide.' },
-  { title: 'Frappez ou encaissez', text: 'Bonne réponse : le groupe frappe. Mauvaise ou égalité : le monstre frappe.' },
+  { title: 'Frappez ou encaissez', text: 'Bonne réponse : le groupe frappe, deux fois si tous avaient juste. Égalité avec la bonne réponse : parade, personne n’est touché. Sinon, le monstre frappe.' },
 ];
 
 /** Écran titre : la troupe de héros, et le formulaire pour partir seul, créer un salon ou en rejoindre un. */
@@ -46,7 +46,7 @@ export default function Home() {
     <section className="grid w-full max-w-6xl items-start gap-10 lg:grid-cols-[1fr_380px]">
       <div className="flex min-w-0 flex-col gap-6">
         <div>
-          <p className="text-lg tracking-widest text-gold-300">Quiz coopératif · 1 à 5 aventuriers</p>
+          <p className="text-lg tracking-widest text-gold-300">Quiz coopératif · 1 à {MAX_TEAM_SIZE} aventuriers</p>
           <h2 className="title-gothic text-7xl sm:text-9xl">Le Donjon du Savoir</h2>
         </div>
 
@@ -75,7 +75,7 @@ export default function Home() {
       <div className="panel flex flex-col gap-5 p-6 lg:sticky lg:top-6">
         <div>
           <h3 className="title-gothic text-5xl">Prêts à entrer ?</h3>
-          <p className="mt-2 text-parchment/85">Trois monstres, un boss, puis l'Archimage. Un ange vous attend peut-être en chemin.</p>
+          <p className="mt-2 text-parchment/85">Traversez la forêt et le désert jusqu'au château, où Archimède vous attend. Un ange veille sur chaque région.</p>
         </div>
 
         <label className="flex flex-col gap-1">
