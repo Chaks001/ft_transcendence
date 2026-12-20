@@ -171,6 +171,7 @@ test('aventure : toujours juste → victoire', () => {
     advance(game, clock, () => run.phase === 'reveal' || run.phase === 'angelReveal');
   }
   assert.equal(game.result.winner, 0);
+  assert.equal(game.result.teams[0].victory, 'boss', 'gagné en battant l’Archimage');
   // Tout le monde a juste : chaque bonne réponse retire 2 cœurs au monstre.
   const monsterHearts = run.path.filter((s) => s.kind === 'monster').map((s) => shared.MONSTER_HEARTS[s.rank] * s.count);
   const expected = monsterHearts.reduce((n, h) => n + Math.ceil(h / 2), 0);
@@ -280,9 +281,28 @@ test("course : les deux groupes ont les mêmes questions ; le premier à finir g
     else game.vote('a', correctOf(lions), clock.now);
     advance(game, clock, () => lions.phase !== 'question' && lions.phase !== 'angel');
   }
-  // Les Dragons tombent avant que les Lions ne finissent : les Lions gagnent la course.
+  // Les Lions battent l'Archimage avant que les Dragons ne tombent : ils gagnent la course.
   assert.equal(game.result.winner, 0);
   assert.equal(dragons.phase, 'lost');
+  assert.equal(game.result.teams[0].victory, 'boss');
+  assert.equal(game.result.teams[1].victory, null);
+});
+
+test('course : si les rivaux tombent, la victoire ne parle pas de l’Archimage', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings('race'), [player('a', 0), player('b', 1)], 0, seededRandom(11));
+  const [lions, dragons] = game.runs;
+  // Les Dragons répondent toujours faux, les Lions ne répondent jamais : les Dragons tombent les premiers.
+  while (!game.result) {
+    advance(game, clock, () => dragons.phase === 'question' || dragons.phase === 'angel' || game.result);
+    if (game.result) break;
+    if (dragons.phase === 'angel') game.angelVote('b', 'heal', clock.now);
+    else game.vote('b', wrongOf(dragons), clock.now);
+    advance(game, clock, () => dragons.phase !== 'question' && dragons.phase !== 'angel');
+  }
+  assert.equal(game.result.winner, 0);
+  assert.equal(lions.step < lions.path.length - 1, true, 'les Lions n’ont pas atteint l’Archimage');
+  assert.equal(game.result.teams[0].victory, 'rivalFell');
 });
 
 test('course : un groupe vidé de ses joueurs perd', () => {
@@ -291,8 +311,169 @@ test('course : un groupe vidé de ses joueurs perd', () => {
   game.abandon('b', 0);
   assert.equal(game.runs[1].phase, 'lost');
   assert.equal(game.runs[0].phase, 'won');
+  assert.equal(game.viewFor('a', 0).teams[0].victory, 'rivalLeft', 'l’écran de jeu sait que les rivaux sont partis');
   advance(game, clock, () => game.result);
   assert.equal(game.result.winner, 0);
+  assert.equal(game.result.teams[0].victory, 'rivalLeft');
+});
+
+test('aventure : un joueur qui part reste dans le résultat, marqué « parti »', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings(), [player('a'), player('b')], 0, seededRandom(13));
+  game.abandon('b', 0);
+  const run = game.runs[0];
+  assert.equal(run.players.size, 1, 'b ne vote plus');
+  assert.notEqual(run.phase, 'lost', 'a continue seul');
+  game.abandon('a', 0);
+  assert.equal(run.phase, 'lost', 'groupe vide : défaite');
+  const result = game.finishNow(clock.now);
+  assert.deepEqual(result.players.map((p) => [p.id, p.left]).sort(), [['a', true], ['b', true]]);
+  assert.equal(game.finishNow(clock.now + 5000), result, 'le résultat est calculé une seule fois');
+});
+
+test('course : partir compte comme une défaite, même si son groupe gagne', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings('race'), [player('a', 0), player('b', 1), player('c', 0)], 0, seededRandom(14));
+  game.abandon('c', 0);
+  game.abandon('b', 0);
+  advance(game, clock, () => game.result);
+  assert.equal(game.result.winner, 0);
+  const left = Object.fromEntries(game.result.players.map((p) => [p.id, p.left]));
+  assert.deepEqual(left, { a: false, b: true, c: true });
+});
+
+test('partir pendant l’animation de victoire ne retire pas la victoire', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings('race'), [player('a', 0), player('b', 1)], 0, seededRandom(15));
+  game.abandon('b', 0); // les Lions (a) gagnent : leur groupe passe en « won »
+  assert.equal(game.runs[0].phase, 'won');
+  game.abandon('a', 0); // a part pendant l'animation de fin
+  advance(game, clock, () => game.result);
+  assert.equal(game.result.players.find((p) => p.id === 'a').left, false);
+});
+
+// ---------- Pouvoirs des héros ----------
+
+/** Partie à deux joueurs (a avec le héros `hero`, b chevalier ou mage), arrêtée à la première question. */
+function powerGame(hero, { choices = null, other = 'knight' } = {}) {
+  // On cherche une graine dont la première question a le bon nombre de réponses (2 ou 4), contre un monstre seul.
+  for (let seed = 1; seed < 500; seed++) {
+    const clock = { now: 0 };
+    const game = new Game(settings(), [player('a', 0, hero), player('b', 0, other)], 0, seededRandom(seed));
+    const [run] = game.runs;
+    if (choices && run.deck.get(0).choices.length !== choices) continue;
+    // Un seul petit monstre (1 cœur) au premier combat, pas un groupe.
+    if (run.path[0].count !== 1) continue;
+    advance(game, clock, () => run.phase === 'question');
+    return { game, run, clock };
+  }
+  throw new Error('aucune graine ne convient');
+}
+
+test('Mage : retire 2 mauvaises réponses, une seule fois', () => {
+  const { game, run, clock } = powerGame('wizard', { choices: 4 });
+  const correct = correctOf(run);
+  // b vote faux avant le sort : si sa réponse est retirée, son vote doit être effacé.
+  game.vote('b', wrongOf(run), clock.now);
+  assert.equal(game.power('a', clock.now), null);
+  const { removed } = game.viewFor('a', clock.now).teams[0].question;
+  assert.equal(removed.length, 2);
+  assert.ok(!removed.includes(correct), 'la bonne réponse reste');
+  assert.equal(new Set(removed).size, 2);
+  if (removed.includes(wrongOf(run))) assert.equal(run.players.get('b').vote, null, 'vote pour une réponse retirée effacé');
+  assert.ok(game.vote('b', removed[0], clock.now), 'voter pour une réponse retirée est refusé');
+  assert.ok(game.power('a', clock.now), 'le pouvoir ne sert qu’une fois');
+  assert.equal(game.viewFor('b', clock.now).teams[0].players.find((p) => p.id === 'a').powerUsed, true);
+});
+
+test('Mage : impossible sur une question à deux choix', () => {
+  const { game, clock } = powerGame('wizard', { choices: 2 });
+  assert.ok(game.power('a', clock.now) !== null);
+  assert.equal(game.runs[0].players.get('a').powerUsed, false, 'le pouvoir reste disponible');
+});
+
+test('Chevalier : le bouclier évite la perte d’un cœur, pour une seule question', () => {
+  const { game, run, clock } = powerGame('knight', { other: 'wizard' });
+  assert.equal(game.power('a', clock.now), null);
+  assert.equal(game.viewFor('b', clock.now).teams[0].question.shield, true, 'tout le groupe voit le bouclier');
+  game.vote('a', wrongOf(run), clock.now);
+  game.vote('b', wrongOf(run), clock.now);
+  advance(game, clock, () => run.phase === 'reveal');
+  assert.equal(run.hearts, 5);
+  const { reveal } = game.viewFor('a', clock.now).teams[0];
+  assert.equal(reveal.outcome, 'hurt');
+  assert.equal(reveal.shield, true);
+  // Question suivante : plus de bouclier. Les deux ont faux : le monstre frappe deux fois.
+  advance(game, clock, () => run.phase === 'question');
+  assert.equal(game.viewFor('a', clock.now).teams[0].question.shield, false);
+  game.vote('a', wrongOf(run), clock.now);
+  game.vote('b', wrongOf(run), clock.now);
+  advance(game, clock, () => run.phase === 'reveal');
+  assert.equal(run.hearts, 3);
+});
+
+test('Chasseresse : la flèche touche le monstre même si la réponse est fausse', () => {
+  const { game, run, clock } = powerGame('huntress');
+  assert.equal(game.power('a', clock.now), null);
+  game.vote('a', wrongOf(run), clock.now);
+  game.vote('b', wrongOf(run), clock.now);
+  advance(game, clock, () => run.phase === 'reveal');
+  const { reveal } = game.viewFor('a', clock.now).teams[0];
+  assert.equal(run.hearts, 3, 'la flèche ne protège pas le groupe (tous faux : le monstre frappe deux fois)');
+  assert.equal(run.monster.hearts, 0, 'le petit monstre (1 cœur) tombe');
+  assert.equal(reveal.killed, true);
+  assert.equal(reveal.arrow, true);
+  // Le groupe passe au monstre suivant.
+  advance(game, clock, () => run.phase === 'walk');
+  assert.equal(run.step, 1);
+});
+
+test('Chasseresse : la flèche s’ajoute au coup double, le boss (3 cœurs) tombe d’un coup', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings(), [player('a', 0, 'huntress'), player('b')], 0, seededRandom(21));
+  const [run] = game.runs;
+  // On répond juste jusqu'au premier boss (3 cœurs).
+  const atBoss = () => run.path[run.step].kind === 'monster' && run.path[run.step].rank !== 'minion';
+  while (!(run.phase === 'question' && atBoss())) {
+    advance(game, clock, () => run.phase === 'question' || run.phase === 'angel');
+    if (run.phase === 'angel') {
+      advance(game, clock, () => run.phase === 'walk');
+      continue;
+    }
+    if (atBoss()) break;
+    for (const id of ['a', 'b']) game.vote(id, correctOf(run), clock.now);
+    advance(game, clock, () => run.phase === 'reveal');
+  }
+  assert.equal(run.monster.maxHearts, 3);
+  assert.equal(game.power('a', clock.now), null);
+  for (const id of ['a', 'b']) game.vote(id, correctOf(run), clock.now);
+  advance(game, clock, () => run.phase === 'reveal');
+  // Tout le groupe a juste (2 cœurs) + la flèche (1 cœur).
+  assert.equal(run.monster.hearts, 0);
+  assert.equal(game.viewFor('a', clock.now).teams[0].reveal.killed, true);
+});
+
+test('Bretteur : la feinte change de question sans perdre de cœur', () => {
+  const { game, run, clock } = powerGame('fighter');
+  const before = game.viewFor('a', clock.now).teams[0].question;
+  game.vote('b', 0, clock.now);
+  clock.now += 15_000;
+  game.tick(clock.now);
+  assert.equal(game.power('a', clock.now), null);
+  const view = game.viewFor('a', clock.now).teams[0];
+  assert.equal(view.phase, 'question');
+  assert.equal(view.question.number, before.number + 1, 'nouvelle question');
+  assert.equal(view.phaseRemainingMs, shared.QUESTION_MS, 'chrono relancé');
+  assert.equal(run.players.get('b').vote, null, 'votes effacés');
+  assert.equal(run.hearts, 5);
+});
+
+test('un pouvoir ne se lance que pendant une question', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings(), [player('a', 0, 'knight')], 0, seededRandom(3));
+  assert.equal(game.runs[0].phase, 'walk');
+  assert.ok(game.power('a', clock.now));
+  assert.ok(game.power('inconnu', clock.now));
 });
 
 let failed = 0;

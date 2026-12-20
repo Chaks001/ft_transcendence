@@ -13,7 +13,9 @@ import {
   NAME_RULE,
   RECONNECT_GRACE_MS,
   type AngelGift,
+  type GameResult,
   type HeroId,
+  type LobbyPlayer,
   type LobbySettings,
   type TeamId,
 } from '@quiz/shared';
@@ -27,6 +29,17 @@ const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const LOBBY_GRACE_MS = 5000;
 /** La partie avance 10 fois par seconde (les étapes durent plusieurs secondes : c'est bien assez). */
 const TICK_MS = 100;
+
+/**
+ * Héros pour `player` dans le groupe `team` : le sien s'il n'est pas déjà pris par un autre membre du groupe,
+ * sinon le premier libre. `player` vaut null pour un joueur pas encore entré.
+ */
+function freeHero(lobby: Lobby, team: TeamId, player: LobbyPlayer | null): HeroId {
+  const taken = [...lobby.players.values()].filter((p) => p !== player && p.team === team).map((p) => p.hero);
+  if (player && !taken.includes(player.hero)) return player.hero;
+  // Un groupe compte au plus 4 joueurs, un par héros : il reste toujours un héros libre.
+  return HEROES.find((h) => !taken.includes(h)) ?? HEROES[0];
+}
 
 /** Demande refusée : le message est affiché au joueur. */
 export class GameError extends Error {}
@@ -101,11 +114,21 @@ export class LobbiesService {
       settings: { mode: 'coop', length: 'short', categories: CATEGORIES.map((c) => c.id), difficulty: 'normal' },
       gameNumber: 0,
       game: null,
+      departed: new Map(),
       lastResult: null,
     };
     this.addPlayer(lobby, session, name);
     this.lobbies.set(lobby.code, lobby);
     this.logger.log(`Salon ${lobby.code} créé${solo ? ' (solo)' : ''}`);
+  }
+
+  /** Code du salon où le joueur attend, pour y inviter un ami. */
+  inviteCode(session: Session): string {
+    const { lobby } = session;
+    if (!lobby) throw new GameError('Créez un salon pour y inviter un ami.');
+    if (lobby.solo) throw new GameError('Une aventure en solo ne peut pas accueillir d’ami.');
+    if (lobby.game) throw new GameError('La partie a déjà commencé.');
+    return lobby.code;
   }
 
   join(session: Session, name: string, code: string) {
@@ -124,17 +147,19 @@ export class LobbiesService {
     if (teamSize(lobby, team) >= MAX_TEAM_SIZE) throw new GameError('Le salon est complet.');
     const isHost = lobby.players.size === 0;
     // Héros proposé : le premier que personne n'a encore pris dans le groupe.
-    const taken = [...lobby.players.values()].filter((p) => p.team === team).map((p) => p.hero);
-    const hero = HEROES.find((h) => !taken.includes(h)) ?? HEROES[lobby.players.size % HEROES.length];
+    const hero = freeHero(lobby, team, null);
     lobby.players.set(session, { id: session.playerId, name, hero, team, isHost, connected: true });
     session.lobby = lobby;
     this.broadcastState(lobby);
   }
 
-  /** Plusieurs joueurs peuvent prendre le même héros (5 joueurs pour 4 héros). */
+  /** Un héros n'est pris qu'une fois par groupe : chacun a son pouvoir. Reprendre le sien ne change rien. */
   setHero(session: Session, hero: HeroId) {
     const { lobby, player } = this.waitingPlayer(session);
     if (!HEROES.includes(hero)) throw new GameError('Héros inconnu.');
+    if (player.hero === hero) return;
+    const owner = [...lobby.players.values()].find((p) => p !== player && p.team === player.team && p.hero === hero);
+    if (owner) throw new GameError(`${owner.name} a déjà pris ce héros.`);
     player.hero = hero;
     this.broadcastState(lobby);
   }
@@ -145,6 +170,8 @@ export class LobbiesService {
     if (player.team === team) return;
     if (teamSize(lobby, team) >= MAX_TEAM_SIZE) throw new GameError(`${MAX_TEAM_SIZE} joueurs maximum par groupe.`);
     player.team = team;
+    // Son héros est déjà pris dans son nouveau groupe : il reçoit un héros libre.
+    player.hero = freeHero(lobby, team, player);
     this.broadcastState(lobby);
   }
 
@@ -164,6 +191,8 @@ export class LobbiesService {
     if (mode !== lobby.settings.mode) {
       // Passage en course : on répartit les joueurs en deux groupes. Retour en aventure : tout le monde ensemble.
       players.forEach((p, index) => (p.team = mode === 'race' ? ((index % 2) as TeamId) : 0));
+      // Deux joueurs du même héros se retrouvent peut-être ensemble : le second en reçoit un libre.
+      for (const p of players) p.hero = freeHero(lobby, p.team, p);
     }
     lobby.settings = { mode, length, categories: validCategories, difficulty };
     this.broadcastState(lobby);
@@ -178,12 +207,19 @@ export class LobbiesService {
     if (socket) socket.emit('lobby:state', null);
     else this.sessions.delete(session.token);
 
-    lobby.game?.abandon(playerId, Date.now());
+    const { game } = lobby;
+    if (game) {
+      game.abandon(playerId, Date.now());
+      // On retient son compte : la partie lui sera comptée (comme une défaite) quand elle se terminera.
+      lobby.departed.set(playerId, session.userId ?? null);
+    }
     const { isHost } = lobby.players.get(session)!;
     lobby.players.delete(session);
     const others = [...lobby.players.values()];
     if (others.length === 0) {
       clearInterval(lobby.loop);
+      // Le dernier joueur est parti en pleine partie : elle s'arrête ici, mais elle est quand même enregistrée.
+      if (game) this.recordGame(lobby, game.finishNow(Date.now()));
       this.lobbies.delete(lobby.code);
       this.logger.log(`Salon ${lobby.code} fermé`);
       return;
@@ -206,6 +242,7 @@ export class LobbiesService {
     lobby.game = game;
     lobby.gameNumber = ++this.gamesStarted;
     lobby.lastResult = null;
+    lobby.departed = new Map();
     // Un joueur en pleine coupure a maintenant droit au délai de reconnexion d'une partie, plus long.
     for (const [member, { connected }] of lobby.players) if (!connected) this.leaveLater(member, RECONNECT_GRACE_MS);
     lobby.loop = setInterval(() => {
@@ -214,6 +251,9 @@ export class LobbiesService {
       } catch (error) {
         // Une erreur dans une partie ne doit pas arrêter les autres : ses joueurs reviennent au menu.
         this.logger.error(`Partie ${lobby.code} interrompue`, error instanceof Error ? error.stack : error);
+        // La partie est oubliée avant les départs : un bug du serveur ne compte pas comme un abandon.
+        clearInterval(lobby.loop);
+        lobby.game = null;
         for (const member of [...lobby.players.keys()]) this.leave(member);
       }
     }, TICK_MS);
@@ -228,6 +268,10 @@ export class LobbiesService {
 
   angelVote(session: Session, gift: AngelGift) {
     this.play(session, (game, now) => game.angelVote(session.playerId, gift, now));
+  }
+
+  power(session: Session) {
+    this.play(session, (game, now) => game.power(session.playerId, now));
   }
 
   /** Action d'un joueur pendant la partie : refusée avec son message d'erreur, ou envoyée à tous aussitôt. */
@@ -245,12 +289,18 @@ export class LobbiesService {
     clearInterval(lobby.loop);
     lobby.game = null;
     lobby.lastResult = game.result;
-    // Statistiques : enregistrées en arrière-plan, sans retarder la fin de partie.
-    const accounts = new Map([...lobby.players.keys()].map((member) => [member.playerId, member.userId ?? null]));
-    void this.stats.recordMatch({ result: game.result, settings: lobby.settings, solo: lobby.solo, accounts });
+    this.recordGame(lobby, game.result);
     for (const socket of socketsOf(lobby)) socket.emit('game:over', game.result);
     this.broadcastState(lobby);
     this.logger.log(`Partie terminée dans ${lobby.code}`);
+  }
+
+  /** Statistiques : enregistrées en arrière-plan, sans retarder la fin de partie. */
+  private recordGame(lobby: Lobby, result: GameResult) {
+    // Comptes des joueurs encore là, puis de ceux partis en cours de route.
+    const accounts = new Map(lobby.departed);
+    for (const member of lobby.players.keys()) accounts.set(member.playerId, member.userId ?? null);
+    void this.stats.recordMatch({ result, settings: lobby.settings, solo: lobby.solo, accounts });
   }
 
   /** Envoie à chaque joueur la partie telle qu'il la voit. */

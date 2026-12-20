@@ -23,6 +23,8 @@ async function main() {
   check("seul l'hôte change les réglages", (await guest.ask('lobby:setSettings', { ...host.lobby.settings, difficulty: 'hard' })).ok === false);
   check('choix du héros', (await guest.ask('lobby:setHero', 'wizard')).ok);
   check('héros inconnu refusé', (await guest.ask('lobby:setHero', 'dragon')).ok === false);
+  check('héros déjà pris dans le groupe refusé', (await third.ask('lobby:setHero', 'wizard')).ok === false);
+  check('un héros par joueur dans le groupe', new Set(host.lobby.players.map((p) => p.hero)).size === 3);
   check('au moins une catégorie', (await host.ask('lobby:setSettings', { mode: 'coop', length: 'short', categories: [], difficulty: 'easy' })).ok === false);
   check('longueur inconnue refusée', (await host.ask('lobby:setSettings', { mode: 'coop', length: 'infinie', categories: ['morts'], difficulty: 'easy' })).ok === false);
   check('passage en course', (await host.ask('lobby:setSettings', { mode: 'race', length: 'short', categories: ['morts'], difficulty: 'easy' })).ok);
@@ -76,6 +78,8 @@ async function main() {
   check('fin de partie', await until(() => host.result, 8000));
   check('les Lions gagnent', host.result.winner === 0);
   check('résultat : expérience des joueurs', host.result.players.every((p) => typeof p.xp === 'number'));
+  check('résultat : le joueur parti y figure, marqué « parti »', host.result.players.some((p) => p.id === third.id && p.left));
+  check('le joueur parti revient à l’accueil', third.lobby === null);
   check('retour au salon après la partie', await until(() => host.lobby.status === 'lobby'));
   check('on peut rejouer', (await host.ask('lobby:setSettings', { mode: 'coop', length: 'challenge', categories: ['morts'], difficulty: 'normal' })).ok);
 

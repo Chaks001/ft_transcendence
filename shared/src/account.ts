@@ -2,6 +2,7 @@
 // Le client vérifie avec ces fonctions pour répondre tout de suite ; le serveur revérifie avec les mêmes.
 
 import { NAME_PATTERN, NAME_RULE } from './protocol';
+import type { HeroId } from './rules';
 
 export const EMAIL_MAX_LENGTH = 254;
 /** Assez simple pour ne refuser aucune vraie adresse : quelque chose, @, un domaine avec un point. */
@@ -19,8 +20,10 @@ export interface Me {
   id: number;
   email: string;
   username: string;
-  /** Adresse de l'avatar envoyé, ou null : le client montre l'avatar par défaut. */
+  /** Adresse de l'image envoyée, ou null : le client dessine le héros `avatarHero`. */
   avatarUrl: string | null;
+  /** Héros choisi comme avatar (ou celui par défaut). Montré quand il n'y a pas d'image envoyée. */
+  avatarHero: HeroId;
   /** Compte lié à l'intra 42. */
   fortyTwo: boolean;
   /** Faux pour un compte créé par la connexion 42 : il n'a pas de mot de passe. */

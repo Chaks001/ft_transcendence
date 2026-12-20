@@ -562,6 +562,12 @@ export class CorridorScene extends Phaser.Scene {
       const heavy = reveal.damage > 1;
       this.lunge(front.sprite, 560, () => front.homeX, 200, true);
       this.time.delayedCall(750, () => {
+        if (reveal.shield) {
+          // Bouclier du Chevalier : le coup est bloqué net, éclat bleu, personne n'est blessé.
+          this.impact(470, FLOOR_Y - 50, 0x8fc8ff);
+          if (this.primary) playSlash(0.3);
+          return;
+        }
         if (this.primary) playHurt();
         for (const hero of heroes) {
           hero.sprite.playOnce('hit');
@@ -574,10 +580,16 @@ export class CorridorScene extends Phaser.Scene {
         this.tweens.add({ targets: this.flash, alpha: 0, duration: 400 });
       });
     }
+    // Flèche de la Chasseresse sur une erreur ou une parade : le monstre est touché quand même, une fois son attaque finie.
+    // (Sur une bonne réponse, la flèche s'ajoute au coup des héros.)
+    if (reveal.arrow && reveal.outcome !== 'hit') this.time.delayedCall(1500, () => this.monstersTakeHit(monster, view, 0xd4a72c));
   }
 
-  /** Les monstres encaissent : ceux qui n'ont plus de cœur tombent (les premiers d'abord), les autres avancent. */
-  private monstersTakeHit(monster: MonsterGroup, view: TeamView) {
+  /**
+   * Les monstres encaissent (éclat de la couleur `color`) : ceux qui n'ont plus de cœur tombent (les premiers d'abord),
+   * les autres avancent.
+   */
+  private monstersTakeHit(monster: MonsterGroup, view: TeamView, color = 0xffffff) {
     if (this.monster !== monster) return;
     this.updateMonsterHearts(view);
     const left = monster.view.count > 1 ? monster.view.hearts : monster.view.hearts > 0 ? 1 : 0;
@@ -585,7 +597,7 @@ export class CorridorScene extends Phaser.Scene {
     const struck = fallen[0] ?? monster.members[0];
     if (!struck) return;
     const { sprite } = struck;
-    this.impact(sprite.x, sprite.headY + sprite.visibleHeight / 2, 0xffffff);
+    this.impact(sprite.x, sprite.headY + sprite.visibleHeight / 2, color);
     sprite.setTintFill(0xffffff);
     this.time.delayedCall(90, () => sprite.active && sprite.clearTint());
     if (fallen.length === 0) {

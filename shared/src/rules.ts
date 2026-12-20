@@ -20,18 +20,56 @@ export const RECONNECT_GRACE_MS = 60_000;
 
 // ---------- Groupe ----------
 
+/** 4 joueurs au plus par groupe : un par héros (chaque héros a son pouvoir, et n'est pris qu'une fois). */
 export const MAX_TEAM_SIZE = 4;
 /** Cœurs du groupe au départ. */
 export const TEAM_HEARTS = 5;
 
 export const HEROES = ['knight', 'wizard', 'huntress', 'fighter'] as const;
 export type HeroId = (typeof HEROES)[number];
+/** Vrai si `value` est l'un des 4 héros (pour vérifier ce qu'envoie le navigateur). */
+export function isHero(value: unknown): value is HeroId {
+  return typeof value === 'string' && (HEROES as readonly string[]).includes(value);
+}
+
+/** Héros d'un compte qui n'en a pas choisi comme avatar : toujours le même pour un compte. */
+export const defaultHero = (userId: number): HeroId => HEROES[userId % HEROES.length];
+
 export const HERO_NAMES: Record<HeroId, string> = {
   knight: 'Chevalier',
   wizard: 'Mage',
   huntress: 'Chasseresse',
   fighter: 'Bretteur',
 };
+
+/**
+ * Pouvoir de chaque héros : une seule fois par partie, pendant une question (avant le dévoilement).
+ * `used` : l'effet, montré à tout le groupe quand le pouvoir est lancé.
+ */
+export const HERO_POWERS: Record<HeroId, { name: string; description: string; used: string }> = {
+  wizard: {
+    name: 'Dissipation',
+    description: 'Retire 2 mauvaises réponses. Impossible sur une question à deux choix.',
+    used: 'Deux mauvaises réponses retirées.',
+  },
+  knight: {
+    name: 'Bouclier',
+    description: "Si la réponse est fausse, aucun cœur n'est perdu.",
+    used: 'Le bouclier est levé.',
+  },
+  huntress: {
+    name: 'Flèche',
+    description: 'Le monstre perd un cœur au dévoilement, que la réponse soit juste ou fausse.',
+    used: 'Une flèche est encochée.',
+  },
+  fighter: {
+    name: 'Feinte',
+    description: 'Change de question, sans perdre de cœur.',
+    used: 'Nouvelle question !',
+  },
+};
+/** Nombre de mauvaises réponses que retire le Mage. */
+export const WIZARD_REMOVES = 2;
 
 export type TeamId = 0 | 1;
 export const TEAM_NAMES: Record<TeamId, string> = { 0: 'Les Lions', 1: 'Les Dragons' };

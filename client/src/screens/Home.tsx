@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CODE_LENGTH, NAME_MAX_LENGTH, NAME_PATTERN, NAME_RULE, type Ack } from '@quiz/shared';
+import { CODE_LENGTH, MAX_TEAM_SIZE, NAME_MAX_LENGTH, NAME_PATTERN, NAME_RULE, type Ack } from '@quiz/shared';
 import { useAccount } from '../net/account';
 import { socket } from '../net/socket';
 import { useStore } from '../net/store';
@@ -46,7 +46,7 @@ export default function Home() {
     <section className="grid w-full max-w-6xl items-start gap-10 lg:grid-cols-[1fr_380px]">
       <div className="flex min-w-0 flex-col gap-6">
         <div>
-          <p className="text-lg tracking-widest text-gold-300">Quiz coopératif · 1 à 4 aventuriers</p>
+          <p className="text-lg tracking-widest text-gold-300">Quiz coopératif · 1 à {MAX_TEAM_SIZE} aventuriers</p>
           <h2 className="title-gothic text-7xl sm:text-9xl">Le Donjon du Savoir</h2>
         </div>
 

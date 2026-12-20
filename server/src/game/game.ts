@@ -76,6 +76,7 @@ export class Game {
           path,
           deck,
           now,
+          random,
         ),
     );
   }
@@ -87,6 +88,11 @@ export class Game {
   vote(playerId: string, choice: number, now: number): string | null {
     const run = this.runOf(playerId);
     return run ? run.vote(playerId, choice, now) : "Vous n'êtes pas dans cette partie.";
+  }
+
+  power(playerId: string, now: number): string | null {
+    const run = this.runOf(playerId);
+    return run ? run.power(playerId, now) : "Vous n'êtes pas dans cette partie.";
   }
 
   angelVote(playerId: string, gift: AngelGift, now: number): string | null {
@@ -111,6 +117,12 @@ export class Game {
     return this.takeChanged();
   }
 
+  /** Termine la partie tout de suite (tout le monde est parti) : le résultat est calculé sans attendre la fin de l'animation. */
+  finishNow(now: number): GameResult {
+    this.result ??= this.makeResult(now);
+    return this.result;
+  }
+
   /** Vrai si un groupe a changé depuis le dernier envoi ; à appeler à chaque envoi aux joueurs. */
   takeChanged(): boolean {
     const changed = this.runs.some((run) => run.changed);
@@ -123,7 +135,9 @@ export class Game {
     if (this.runs.length < 2) return;
     const ended = this.runs.find((run) => run.finished);
     if (!ended) return;
-    for (const other of this.runs) if (other !== ended) other.forceEnd(ended.phase === 'lost', now);
+    // L'adversaire a perdu : est-il tombé (plus de cœurs) ou parti (plus aucun joueur) ?
+    const victory = ended.phase === 'won' ? null : ended.players.size === 0 ? 'rivalLeft' : 'rivalFell';
+    for (const other of this.runs) if (other !== ended) other.forceEnd(victory, now);
   }
 
   private makeResult(now: number): GameResult {
@@ -135,12 +149,14 @@ export class Game {
         team: run.team,
         name: TEAM_NAMES[run.team],
         won: run.phase === 'won',
+        victory: run.victory,
         step: run.step,
         pathLength: run.path.length,
       })),
-      players: this.runs.flatMap((run) =>
-        [...run.players.values()].map((p) => ({ id: p.id, name: p.name, hero: p.hero, team: run.team, xp: p.xp, correct: p.correct, answered: p.answered })),
-      ),
+      players: this.runs.flatMap((run) => [
+        ...[...run.players.values()].map((p) => ({ id: p.id, name: p.name, hero: p.hero, team: run.team, xp: p.xp, correct: p.correct, answered: p.answered, left: false })),
+        ...run.left.map((p) => ({ id: p.id, name: p.name, hero: p.hero, team: run.team, xp: p.xp, correct: p.correct, answered: p.answered, left: true })),
+      ]),
       durationMs: now - this.startedAt,
     };
   }
