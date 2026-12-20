@@ -7,13 +7,22 @@ import Button from '../ui/Button';
 import Confetti from '../ui/Confetti';
 import Sprite from '../ui/Sprite';
 import XpBar from '../ui/XpBar';
+import { teamLabel } from '../teamLabel';
 
-/** Fin de la phrase « X remportent la course… » : l'Archimage n'est cité que s'il a vraiment été vaincu. */
-const RACE_REASON: Record<Victory, string> = {
-  boss: ' : ils ont vaincu l’Archimage les premiers.',
-  rivalFell: ' : leurs rivaux sont tombés.',
-  rivalLeft: ' : leurs rivaux ont quitté la partie.',
-};
+type Label = ReturnType<typeof teamLabel>;
+
+/**
+ * Phrase de victoire d'une course : « Les Lions remportent… » ou « Arthur remporte… » (groupe d'un seul joueur).
+ * L'Archimage n'est cité que s'il a vraiment été vaincu. Pas de « il » ni « elle » pour un joueur seul : on ne
+ * sait pas qui joue, alors les tournures restent neutres.
+ */
+function raceSentence(winner: Label, rival: Label | undefined, victory: Victory): string {
+  const subject = `${winner.label} ${winner.single ? 'remporte' : 'remportent'} la course`;
+  if (victory === 'boss') return subject + (winner.single ? ' en vainquant l’Archimage.' : ' : ils ont vaincu l’Archimage les premiers.');
+  if (rival?.single) return `${subject} : ${rival.label} ${victory === 'rivalFell' ? 'n’a plus de cœurs' : 'a quitté la partie'}.`;
+  const their = winner.single ? 'ses' : 'leurs';
+  return `${subject} : ${their} rivaux ${victory === 'rivalFell' ? 'sont tombés' : 'ont quitté la partie'}.`;
+}
 
 /** Fin de partie : victoire ou défaite, puis l'expérience gagnée par chacun. */
 export default function ResultDialog({ result }: { result: GameResult }) {
@@ -31,9 +40,14 @@ export default function ResultDialog({ result }: { result: GameResult }) {
   const title = won ? 'Victoire !' : 'Défaite…';
   let subtitle = won ? "L'Archimage est vaincu. Le donjon vous appartient." : 'Le groupe est tombé dans le donjon.';
   if (solo && !won) subtitle = 'Le donjon a eu raison de vous.';
+  // Nom affiché de chaque groupe (avec les joueurs partis en route : c'est le groupe du début de la partie).
+  const labels = new Map(result.teams.map((t) => [t.team, teamLabel(t.name, result.players.filter((p) => p.team === t.team))]));
   if (result.mode === 'race') {
     const winner = result.teams.find((t) => t.won);
-    subtitle = winner ? `${winner.name} remportent la course${RACE_REASON[winner.victory ?? 'boss']}` : 'Aucun groupe ne remporte la course.';
+    const rival = result.teams.find((t) => !t.won);
+    subtitle = winner
+      ? raceSentence(labels.get(winner.team)!, rival && labels.get(rival.team), winner.victory ?? 'boss')
+      : 'Aucun groupe ne remporte la course.';
   }
 
   const players = [...result.players].sort((a, b) => b.xp - a.xp);
@@ -56,9 +70,9 @@ export default function ResultDialog({ result }: { result: GameResult }) {
           <div className="grid grid-cols-2 gap-3">
             {result.teams.map((t) => (
               <div key={t.team} className={`border-[3px] border-ink p-3 text-center ${t.won ? 'bg-gold-500/25' : 'bg-stone-950/60'}`}>
-                <p className="font-semibold text-gold-400">{t.name}</p>
+                <p className="font-semibold text-gold-400">{labels.get(t.team)!.label}</p>
                 <p>
-                  Étape {Math.min(t.step + 1, t.pathLength)} / {t.pathLength} {t.won && '· vainqueurs'}
+                  Étape {Math.min(t.step + 1, t.pathLength)} / {t.pathLength} {t.won && (labels.get(t.team)!.single ? '· victoire' : '· vainqueurs')}
                 </p>
               </div>
             ))}
