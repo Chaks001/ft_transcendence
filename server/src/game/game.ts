@@ -50,6 +50,7 @@ export class Game {
           path,
           deck,
           now,
+          random,
         ),
     );
   }
@@ -61,6 +62,11 @@ export class Game {
   vote(playerId: string, choice: number, now: number): string | null {
     const run = this.runOf(playerId);
     return run ? run.vote(playerId, choice, now) : "Vous n'êtes pas dans cette partie.";
+  }
+
+  power(playerId: string, now: number): string | null {
+    const run = this.runOf(playerId);
+    return run ? run.power(playerId, now) : "Vous n'êtes pas dans cette partie.";
   }
 
   angelVote(playerId: string, gift: AngelGift, now: number): string | null {

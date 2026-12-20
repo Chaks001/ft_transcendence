@@ -446,24 +446,17 @@ export class CorridorScene extends Phaser.Scene {
         this.lunge(hero.sprite, reach, () => hero.homeX, 200 + i * 110, false);
         if (this.primary) playSlash(0.45 + i * 0.11);
       });
-      this.time.delayedCall(700, () => {
-        if (!monster.sprite.active) return;
-        this.impact(monster.sprite.x, monster.sprite.headY + monster.sprite.info.height / 2, 0xffffff);
-        monster.sprite.setTintFill(0xffffff);
-        this.time.delayedCall(90, () => monster.sprite.active && monster.sprite.clearTint());
-        this.tweens.add({ targets: monster.sprite, x: monster.sprite.x + 14, duration: 70, yoyo: true, repeat: 1 });
-        this.updateMonsterHearts(view);
-        if (reveal.killed) {
-          monster.sprite.playOnce('death');
-          if (this.primary) playMonsterDeath();
-          this.tweens.add({ targets: [monster.name, ...monster.hearts], alpha: 0, duration: 400 });
-          this.time.delayedCall(1700, () => monster.sprite.active && this.tweens.add({ targets: monster.sprite, alpha: 0, duration: 600 }));
-        } else monster.sprite.playOnce('hit');
-      });
+      this.time.delayedCall(700, () => this.strikeMonster(view, reveal.killed, 0xffffff));
     } else {
       // Le monstre bondit, frappe, et les héros encaissent.
       this.lunge(monster.sprite, 560, () => monster.restX, 200, true);
       this.time.delayedCall(750, () => {
+        if (reveal.shield) {
+          // Bouclier du Chevalier : le coup est bloqué net, éclat bleu, personne n'est blessé.
+          this.impact(470, FLOOR_Y - 50, 0x8fc8ff);
+          if (this.primary) playSlash(0.3);
+          return;
+        }
         if (this.primary) playHurt();
         for (const hero of heroes) {
           hero.sprite.playOnce('hit');
@@ -475,7 +468,26 @@ export class CorridorScene extends Phaser.Scene {
         this.flash.setAlpha(0.28);
         this.tweens.add({ targets: this.flash, alpha: 0, duration: 400 });
       });
+      // Flèche de la Chasseresse : le monstre est touché quand même, une fois son attaque finie.
+      if (reveal.arrow) this.time.delayedCall(1500, () => this.strikeMonster(view, reveal.killed, 0xd4a72c));
     }
+  }
+
+  /** Le monstre encaisse un coup (éclat de la couleur `color`), puis meurt si `killed`. */
+  private strikeMonster(view: TeamView, killed: boolean, color: number) {
+    const monster = this.monster;
+    if (!monster || !monster.sprite.active) return;
+    this.impact(monster.sprite.x, monster.sprite.headY + monster.sprite.info.height / 2, color);
+    monster.sprite.setTintFill(0xffffff);
+    this.time.delayedCall(90, () => monster.sprite.active && monster.sprite.clearTint());
+    this.tweens.add({ targets: monster.sprite, x: monster.sprite.x + 14, duration: 70, yoyo: true, repeat: 1 });
+    this.updateMonsterHearts(view);
+    if (killed) {
+      monster.sprite.playOnce('death');
+      if (this.primary) playMonsterDeath();
+      this.tweens.add({ targets: [monster.name, ...monster.hearts], alpha: 0, duration: 400 });
+      this.time.delayedCall(1700, () => monster.sprite.active && this.tweens.add({ targets: monster.sprite, alpha: 0, duration: 600 }));
+    } else monster.sprite.playOnce('hit');
   }
 
   /**

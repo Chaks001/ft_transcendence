@@ -13,6 +13,7 @@ import {
   TEAM_HEARTS,
   TEAM_NAMES,
   WALK_MS,
+  WIZARD_REMOVES,
   XP_AGAINST_MAJORITY,
   XP_CORRECT,
   XP_PER_MONSTER_HEART,
@@ -28,6 +29,7 @@ import {
   type Victory,
 } from '@quiz/shared';
 import type { Question, QuestionDeck } from './questions';
+import { shuffle, type Random } from './random';
 
 interface RunPlayer {
   id: string;
@@ -39,6 +41,8 @@ interface RunPlayer {
   answered: number;
   vote: number | null;
   angelVote: AngelGift | null;
+  /** A déjà lancé le pouvoir de son héros. */
+  powerUsed: boolean;
 }
 
 const PHASE_MS: Record<Phase, number> = {
@@ -84,6 +88,10 @@ export class Run {
   monster: { id: MonsterId; hearts: number; maxHearts: number } | null = null;
   private question: Question | null = null;
   private questionNumber = 0;
+  /** Pouvoirs lancés pour la question en cours : réponses retirées par le Mage, bouclier, flèche. */
+  private removed: number[] = [];
+  private shield = false;
+  private arrow = false;
   private reveal: RevealView | null = null;
   private angelVotes: Record<string, AngelGift | null> | null = null;
   private angelGift: AngelGift | null = null;
@@ -99,8 +107,10 @@ export class Run {
     readonly path: PathStep[],
     private readonly deck: QuestionDeck,
     now: number,
+    private readonly random: Random = Math.random,
   ) {
-    for (const p of players) this.players.set(p.id, { ...p, xp: 0, correct: 0, answered: 0, vote: null, angelVote: null });
+    for (const p of players)
+      this.players.set(p.id, { ...p, xp: 0, correct: 0, answered: 0, vote: null, angelVote: null, powerUsed: false });
     this.phaseStart = this.phaseEnd = now;
     this.enterStep(now);
   }
@@ -117,9 +127,45 @@ export class Run {
     if (!player) return "Vous n'êtes pas dans ce groupe.";
     if (this.phase !== 'question') return 'Trop tard pour voter.';
     if (!Number.isInteger(choice) || choice < 0 || choice >= this.question!.choices.length) return 'Réponse invalide.';
+    if (this.removed.includes(choice)) return 'Le Mage a retiré cette réponse.';
     player.vote = choice;
     this.changed = true;
     this.endEarlyIfAllVoted(now);
+    return null;
+  }
+
+  /** Lance le pouvoir du héros du joueur. Renvoie un message d'erreur, ou null. */
+  power(playerId: string, now: number): string | null {
+    const player = this.players.get(playerId);
+    if (!player) return "Vous n'êtes pas dans ce groupe.";
+    if (player.powerUsed) return 'Vous avez déjà utilisé votre pouvoir.';
+    if (this.phase !== 'question') return 'Le pouvoir se lance pendant une question.';
+    const question = this.question!;
+    switch (player.hero) {
+      case 'wizard': {
+        if (question.choices.length < 4) return 'Le sort ne marche pas sur une question à deux choix.';
+        const wrong = question.choices.map((_, i) => i).filter((i) => i !== question.correct);
+        this.removed = shuffle(wrong, this.random).slice(0, WIZARD_REMOVES);
+        // Les votes pour une réponse retirée sont effacés : ces joueurs revotent.
+        for (const p of this.players.values()) if (p.vote !== null && this.removed.includes(p.vote)) p.vote = null;
+        // Si tout le monde avait voté, la question allait se finir : on rend le temps prévu au départ.
+        this.phaseEnd = this.phaseStart + QUESTION_MS;
+        this.endEarlyIfAllVoted(now);
+        break;
+      }
+      case 'knight':
+        this.shield = true;
+        break;
+      case 'huntress':
+        this.arrow = true;
+        break;
+      case 'fighter':
+        // Nouvelle question, chrono relancé, votes effacés. Le bouclier et la flèche restent prêts.
+        this.askQuestion(now);
+        break;
+    }
+    player.powerUsed = true;
+    this.changed = true;
     return null;
   }
 
@@ -237,6 +283,9 @@ export class Run {
     const step = this.path[this.step];
     this.question = null;
     this.reveal = null;
+    // Un bouclier ou une flèche se lance pour une question : ils ne passent pas au monstre suivant.
+    this.shield = false;
+    this.arrow = false;
     if (step.kind === 'monster') {
       const maxHearts = MONSTER_HEARTS[step.rank];
       this.monster = { id: step.monster, hearts: maxHearts, maxHearts };
@@ -247,6 +296,7 @@ export class Run {
   private askQuestion(now: number) {
     this.question = this.deck.get(this.questionNumber++);
     this.reveal = null;
+    this.removed = [];
     for (const p of this.players.values()) p.vote = null;
     this.setPhase('question', now);
   }
@@ -266,22 +316,26 @@ export class Run {
       p.xp += XP_CORRECT + (outcome === 'hurt' ? XP_AGAINST_MAJORITY : 0);
     }
 
-    let killed = false;
-    if (outcome === 'hit') {
-      this.correctAnswers++;
-      monster.hearts--;
-      killed = monster.hearts === 0;
-      if (killed) for (const p of players) p.xp += XP_PER_MONSTER_HEART * monster.maxHearts;
-    } else {
-      this.hearts--;
-    }
+    // Coups reçus par le monstre : la bonne réponse, plus la flèche de la Chasseresse.
+    const blows = (outcome === 'hit' ? 1 : 0) + (this.arrow ? 1 : 0);
+    if (outcome === 'hit') this.correctAnswers++;
+    // Le bouclier du Chevalier évite la perte d'un cœur.
+    else if (!this.shield) this.hearts--;
+    monster.hearts = Math.max(0, monster.hearts - blows);
+    const killed = blows > 0 && monster.hearts === 0;
+    if (killed) for (const p of players) p.xp += XP_PER_MONSTER_HEART * monster.maxHearts;
     this.reveal = {
       correct: question.correct,
       teamAnswer,
       outcome,
       killed,
+      shield: this.shield,
+      arrow: this.arrow,
       votes: Object.fromEntries(players.map((p) => [p.id, p.vote])),
     };
+    // Bouclier et flèche ne servent qu'une fois.
+    this.shield = false;
+    this.arrow = false;
     this.setPhase('reveal', now);
   }
 
@@ -313,6 +367,7 @@ export class Run {
         connected: p.connected,
         voted: this.hasVoted(p),
         xp: p.xp,
+        powerUsed: p.powerUsed,
       })),
       hearts: this.hearts,
       maxHearts: this.maxHearts,
@@ -326,7 +381,17 @@ export class Run {
       monster: monster && { id: monster.id, name: MONSTERS[monster.id].name, rank: MONSTERS[monster.id].rank, hearts: monster.hearts, maxHearts: monster.maxHearts },
       question:
         own && question && (this.phase === 'question' || this.phase === 'reveal')
-          ? { number: this.questionNumber, category: question.category, difficulty: question.difficulty, text: question.text, image: question.image, choices: question.choices }
+          ? {
+              number: this.questionNumber,
+              category: question.category,
+              difficulty: question.difficulty,
+              text: question.text,
+              image: question.image,
+              choices: question.choices,
+              removed: this.removed,
+              shield: this.shield,
+              arrow: this.arrow,
+            }
           : null,
       reveal: reveal && this.phase === 'reveal' ? (own ? reveal : { ...reveal, correct: -1, teamAnswer: null, votes: {} }) : null,
       angelVotes: own && this.phase === 'angelReveal' ? this.angelVotes : null,

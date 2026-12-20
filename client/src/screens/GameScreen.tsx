@@ -3,6 +3,7 @@ import {
   ANGEL_GIFTS,
   CATEGORIES,
   DIFFICULTIES,
+  HERO_POWERS,
   type AngelGift,
   type GameView,
   type PathStep,
@@ -41,7 +42,7 @@ function useRemainingMs(team: TeamView, active: boolean): number {
 export default function GameScreen() {
   const game = useStore((s) => s.game);
   const [confirmingQuit, setConfirmingQuit] = useState(false);
-  const departures = useDepartures(game);
+  const notices = useNotices(game);
   if (!game) return <p className="text-gold-300">Ouverture des portes du donjon…</p>;
   const [mine, rival] = game.teams;
   return (
@@ -61,7 +62,7 @@ export default function GameScreen() {
               <GameCanvas team={mine.team} primary />
             </Suspense>
             <PhaseBanner team={mine} />
-            <DepartureNotices names={departures} />
+            <Notices messages={notices} />
           </div>
         </div>
         {/* Hauteur minimale = celle d'une question : le décor garde la même taille entre la marche et les questions. */}
@@ -121,36 +122,45 @@ function QuitDialog({ onCancel }: { onCancel: () => void }) {
   );
 }
 
-/** Garde à l'écran, quelques secondes, le nom des joueurs qui viennent de quitter la partie. */
-const DEPARTURE_NOTICE_MS = 5000;
+/** Garde à l'écran, quelques secondes, les messages de passage : départs, pouvoirs lancés. */
+const NOTICE_MS = 5000;
 
-function useDepartures(game: GameView | null): string[] {
-  const [names, setNames] = useState<string[]>([]);
-  // Joueurs vus dans l'état précédent (identifiant → pseudo). Un ref ne redessine pas l'écran quand il change.
-  const previous = useRef<Map<string, string> | null>(null);
+/**
+ * Compare chaque état reçu au précédent pour en tirer des messages : un joueur a quitté la partie,
+ * ou un membre du groupe vient de lancer son pouvoir.
+ */
+function useNotices(game: GameView | null): string[] {
+  const [messages, setMessages] = useState<string[]>([]);
+  // Joueurs vus dans l'état précédent. Un ref ne redessine pas l'écran quand il change.
+  const previous = useRef<Map<string, TeamPlayerView> | null>(null);
   useEffect(() => {
     if (!game) return;
-    const current = new Map(game.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
+    const current = new Map(game.teams.flatMap((t) => t.players.map((p) => [p.id, p] as const)));
     const before = previous.current;
     previous.current = current;
-    if (!before) return; // Premier état reçu : personne n'est encore parti.
-    const gone = [...before].filter(([id]) => !current.has(id) && id !== game.you.id).map(([, name]) => name);
-    if (gone.length === 0) return;
-    setNames((list) => [...list, ...gone]);
-    // Chaque message disparaît seul. Pas de nettoyage du minuteur : retirer un nom déjà retiré ne fait rien.
-    setTimeout(() => setNames((list) => list.filter((n) => !gone.includes(n))), DEPARTURE_NOTICE_MS);
+    if (!before) return; // Premier état reçu : rien ne s'est encore passé.
+    const gone = [...before.values()].filter((p) => !current.has(p.id) && p.id !== game.you.id).map((p) => `${p.name} a quitté la partie`);
+    // Pouvoirs : seulement ceux de son propre groupe (le premier de la liste).
+    const powers = game.teams[0].players
+      .filter((p) => p.powerUsed && before.get(p.id)?.powerUsed === false)
+      .map((p) => `${p.id === game.you.id ? 'Vous' : p.name} : ${HERO_POWERS[p.hero].name} ! ${HERO_POWERS[p.hero].used}`);
+    const fresh = [...gone, ...powers];
+    if (fresh.length === 0) return;
+    setMessages((list) => [...list, ...fresh]);
+    // Chaque message disparaît seul. Pas de nettoyage du minuteur : retirer un message déjà retiré ne fait rien.
+    setTimeout(() => setMessages((list) => list.filter((m) => !fresh.includes(m))), NOTICE_MS);
   }, [game]);
-  return names;
+  return messages;
 }
 
-function DepartureNotices({ names }: { names: string[] }) {
-  if (names.length === 0) return null;
+function Notices({ messages }: { messages: string[] }) {
+  if (messages.length === 0) return null;
   return (
     // Par-dessus le haut du décor : un message de passage ne doit pas pousser le reste de l'écran.
     <div role="status" className="pointer-events-none absolute inset-x-0 top-2 flex flex-col items-center gap-1">
-      {names.map((name, i) => (
-        <p key={`${name}-${i}`} className="border-2 border-ink bg-stone-900 px-3 py-1 text-sm font-semibold [animation:pop-in_0.25s_ease-out]">
-          {name} a quitté la partie
+      {messages.map((message, i) => (
+        <p key={`${message}-${i}`} className="border-2 border-ink bg-stone-900 px-3 py-1 text-sm font-semibold [animation:pop-in_0.25s_ease-out]">
+          {message}
         </p>
       ))}
     </div>
@@ -226,8 +236,11 @@ function PhaseBanner({ team }: { team: TeamView }) {
   let text: string | null = null;
   let tone = 'text-gold-400';
   if (team.phase === 'reveal' && team.reveal) {
-    const { outcome, teamAnswer, killed } = team.reveal;
-    if (outcome === 'hit') text = killed ? `${team.monster?.name ?? 'Le monstre'} est vaincu !` : 'Bonne réponse !';
+    const { outcome, teamAnswer, killed, shield } = team.reveal;
+    // Vaincu par la bonne réponse, ou par la flèche de la Chasseresse malgré une erreur.
+    if (killed) text = `${team.monster?.name ?? 'Le monstre'} est vaincu !`;
+    else if (outcome === 'hit') text = 'Bonne réponse !';
+    else if (shield) text = 'Le bouclier tient bon !';
     else {
       tone = 'text-blood-400';
       // Seul, il n'y a jamais d'égalité : pas de réponse veut dire que le temps est écoulé.
@@ -305,7 +318,7 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
   const difficulty = DIFFICULTIES.find((d) => d.id === question.difficulty)?.name;
 
   async function vote(choice: number) {
-    if (reveal || choice === myVote) return;
+    if (reveal || choice === myVote || question.removed.includes(choice)) return;
     playSample('select', 0.4);
     await send((ack) => socket.emit('game:vote', choice, ack));
   }
@@ -329,7 +342,9 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
         <span className="border-2 border-ink bg-stone-950 px-2 py-0.5 font-semibold text-gold-300">
           {category} · {difficulty}
         </span>
-        <span className="text-parchment/70">
+        {question.shield && <PowerBadge text="Bouclier levé" />}
+        {question.arrow && <PowerBadge text="Flèche encochée" />}
+        <span className="ml-auto text-parchment/70">
           Question {question.number} · {team.monster?.name} pose la question
         </span>
       </div>
@@ -341,7 +356,10 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
           <div className="grid gap-2 sm:grid-cols-2">
             {question.choices.map((choice, i) => {
               const mine = myVote === i;
+              // Retirée par le Mage : on la voit encore (la grille reste en 2 × 2), barrée.
+              const removed = question.removed.includes(i);
               let look = mine ? 'bg-gold-400 text-ink' : 'bg-stone-700 hover:bg-stone-600';
+              if (removed) look = 'bg-stone-950 text-parchment/30 line-through';
               if (reveal) {
                 if (i === reveal.correct) look = 'bg-emerald-600 text-parchment';
                 else if (i === reveal.teamAnswer || mine) look = 'bg-blood-500 text-parchment';
@@ -352,7 +370,7 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
                 <button
                   key={i}
                   type="button"
-                  disabled={!!reveal}
+                  disabled={!!reveal || removed}
                   onClick={() => void vote(i)}
                   aria-pressed={mine}
                   className={`relative flex min-h-14 items-center gap-3 border-[3px] border-ink px-3 py-1.5 text-left text-lg font-semibold shadow-[0_4px_0_var(--color-ink)] transition-colors active:translate-y-1 active:shadow-none disabled:active:translate-y-0 ${look} ${
@@ -371,7 +389,43 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
           <img src={`/assets/quiz/${question.image}`} alt="" className="max-h-56 w-auto max-w-[30%] self-center border-[3px] border-ink object-contain" />
         )}
       </div>
-      <VoteStatus team={team} reveal={!!reveal} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <VoteStatus team={team} reveal={!!reveal} />
+        <PowerButton team={team} game={game} />
+      </div>
+      <ErrorMessage error={error} />
+    </div>
+  );
+}
+
+/** Rappel d'un pouvoir en attente pour cette question (bouclier, flèche). */
+function PowerBadge({ text }: { text: string }) {
+  return <span className="border-2 border-ink bg-gold-500/30 px-2 py-0.5 font-semibold text-gold-300">{text}</span>;
+}
+
+/** Le pouvoir de son héros : une fois par partie, pendant une question. */
+function PowerButton({ team, game }: { team: TeamView; game: GameView }) {
+  const { send, error } = useRequest();
+  const connected = useStore((s) => s.connected);
+  const me = team.players.find((p) => p.id === game.you.id);
+  const question = team.question;
+  if (!me || !question) return null;
+  const power = HERO_POWERS[me.hero];
+  // Le Mage ne peut rien retirer d'une question à deux choix : il donnerait la réponse.
+  const useless = me.hero === 'wizard' && question.choices.length < 4;
+  let label = power.name;
+  if (me.powerUsed) label = `${power.name} (utilisé)`;
+  else if (useless) label = `${power.name} (pas sur Vrai ou Faux)`;
+  return (
+    <div className="ml-auto flex flex-col items-end gap-1">
+      <Button
+        disabled={me.powerUsed || useless || team.phase !== 'question' || !connected}
+        title={power.description}
+        onClick={() => void send((ack) => socket.emit('game:power', ack))}
+        className="px-3 py-1 text-base"
+      >
+        Pouvoir : {label}
+      </Button>
       <ErrorMessage error={error} />
     </div>
   );

@@ -4,6 +4,7 @@ import {
   DIFFICULTIES,
   HEROES,
   HERO_NAMES,
+  HERO_POWERS,
   MAX_TEAM_SIZE,
   MODE_NAMES,
   TEAM_NAMES,
@@ -85,20 +86,38 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
       {me && (
         <div>
           <h3 className="text-xl font-semibold text-gold-400">Votre héros</h3>
+          <p className="text-sm text-parchment/70">
+            Chaque héros a un pouvoir, à lancer une fois par partie pendant une question.{' '}
+            {!lobby.solo && 'Un héros pris par un membre de votre groupe est grisé.'}
+          </p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {HEROES.map((hero) => {
               const chosen = me.hero === hero;
+              // Pris par un autre membre de mon groupe : on ne peut plus le choisir.
+              const owner = lobby.players.find((p) => p.id !== me.id && p.team === me.team && p.hero === hero);
+              const power = HERO_POWERS[hero];
               return (
                 <button
                   key={hero}
                   type="button"
-                  disabled={disabled}
+                  disabled={disabled || !!owner}
                   aria-pressed={chosen}
+                  title={owner ? `Déjà pris par ${owner.name}` : undefined}
                   onClick={() => !chosen && void send((ack) => socket.emit('lobby:setHero', hero, ack))}
-                  className={`flex flex-col items-center gap-2 border-[3px] border-ink px-2 pt-3 pb-2 shadow-[0_4px_0_var(--color-ink)] transition-colors ${chosen ? 'bg-gold-500/30 ring-4 ring-gold-400' : 'bg-stone-900 hover:bg-stone-700'}`}
+                  className={`flex flex-col items-center gap-1 border-[3px] border-ink px-2 pt-3 pb-2 shadow-[0_4px_0_var(--color-ink)] transition-colors ${
+                    chosen ? 'bg-gold-500/30 ring-4 ring-gold-400' : owner ? 'cursor-not-allowed bg-stone-950 opacity-50 grayscale' : 'bg-stone-900 hover:bg-stone-700'
+                  }`}
                 >
                   <Sprite id={hero} height={76} />
                   <span className="font-semibold">{HERO_NAMES[hero]}</span>
+                  {owner ? (
+                    <span className="text-sm text-parchment/80">Pris par {owner.name}</span>
+                  ) : (
+                    <span className="text-center text-sm leading-tight">
+                      <span className="text-gold-300">{power.name}</span>
+                      <span className="block text-parchment/70">{power.description}</span>
+                    </span>
+                  )}
                 </button>
               );
             })}

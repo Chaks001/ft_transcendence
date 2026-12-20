@@ -110,7 +110,7 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 | WebSockets (majeur) | Socket.IO, reconnexion | — |
 | Jeu complet (majeur) | Aventure et course | Équilibrage, plus de boss |
 | Joueurs à distance (majeur) | Salons avec code, reconnexion | — |
-| Plus de 2 joueurs (majeur) | 1 à 5 par groupe, 2 groupes | — |
+| Plus de 2 joueurs (majeur) | 1 à 4 par groupe (un par héros), 2 groupes | — |
 | Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar (héros ou image envoyée), amis (demande à accepter), statut en ligne, profil public des joueurs | — |
 | Interagir avec les autres joueurs (majeur) | Chat privé entre amis, profils, amis | — |
 | Chat avancé (mineur) | Blocage, invitation dans un salon, profil depuis le chat, historique gardé, « … écrit » et « Vu » | Notifications de partie dans le chat |

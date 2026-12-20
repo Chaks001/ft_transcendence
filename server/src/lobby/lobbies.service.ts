@@ -14,6 +14,7 @@ import {
   type AngelGift,
   type GameResult,
   type HeroId,
+  type LobbyPlayer,
   type LobbySettings,
   type TeamId,
 } from '@quiz/shared';
@@ -27,6 +28,17 @@ const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const LOBBY_GRACE_MS = 5000;
 /** La partie avance 10 fois par seconde (les étapes durent plusieurs secondes : c'est bien assez). */
 const TICK_MS = 100;
+
+/**
+ * Héros pour `player` dans le groupe `team` : le sien s'il n'est pas déjà pris par un autre membre du groupe,
+ * sinon le premier libre. `player` vaut null pour un joueur pas encore entré.
+ */
+function freeHero(lobby: Lobby, team: TeamId, player: LobbyPlayer | null): HeroId {
+  const taken = [...lobby.players.values()].filter((p) => p !== player && p.team === team).map((p) => p.hero);
+  if (player && !taken.includes(player.hero)) return player.hero;
+  // Un groupe compte au plus 4 joueurs, un par héros : il reste toujours un héros libre.
+  return HEROES.find((h) => !taken.includes(h)) ?? HEROES[0];
+}
 
 /** Demande refusée : le message est affiché au joueur. */
 export class GameError extends Error {}
@@ -134,17 +146,19 @@ export class LobbiesService {
     if (teamSize(lobby, team) >= MAX_TEAM_SIZE) throw new GameError('Le salon est complet.');
     const isHost = lobby.players.size === 0;
     // Héros proposé : le premier que personne n'a encore pris dans le groupe.
-    const taken = [...lobby.players.values()].filter((p) => p.team === team).map((p) => p.hero);
-    const hero = HEROES.find((h) => !taken.includes(h)) ?? HEROES[lobby.players.size % HEROES.length];
+    const hero = freeHero(lobby, team, null);
     lobby.players.set(session, { id: session.playerId, name, hero, team, isHost, connected: true });
     session.lobby = lobby;
     this.broadcastState(lobby);
   }
 
-  /** Plusieurs joueurs peuvent prendre le même héros (5 joueurs pour 4 héros). */
+  /** Un héros n'est pris qu'une fois par groupe : chacun a son pouvoir. Reprendre le sien ne change rien. */
   setHero(session: Session, hero: HeroId) {
     const { lobby, player } = this.waitingPlayer(session);
     if (!HEROES.includes(hero)) throw new GameError('Héros inconnu.');
+    if (player.hero === hero) return;
+    const owner = [...lobby.players.values()].find((p) => p !== player && p.team === player.team && p.hero === hero);
+    if (owner) throw new GameError(`${owner.name} a déjà pris ce héros.`);
     player.hero = hero;
     this.broadcastState(lobby);
   }
@@ -155,6 +169,8 @@ export class LobbiesService {
     if (player.team === team) return;
     if (teamSize(lobby, team) >= MAX_TEAM_SIZE) throw new GameError(`${MAX_TEAM_SIZE} joueurs maximum par groupe.`);
     player.team = team;
+    // Son héros est déjà pris dans son nouveau groupe : il reçoit un héros libre.
+    player.hero = freeHero(lobby, team, player);
     this.broadcastState(lobby);
   }
 
@@ -173,6 +189,8 @@ export class LobbiesService {
     if (mode !== lobby.settings.mode) {
       // Passage en course : on répartit les joueurs en deux groupes. Retour en aventure : tout le monde ensemble.
       players.forEach((p, index) => (p.team = mode === 'race' ? ((index % 2) as TeamId) : 0));
+      // Deux joueurs du même héros se retrouvent peut-être ensemble : le second en reçoit un libre.
+      for (const p of players) p.hero = freeHero(lobby, p.team, p);
     }
     lobby.settings = { mode, categories: validCategories, difficulty };
     this.broadcastState(lobby);
@@ -248,6 +266,10 @@ export class LobbiesService {
 
   angelVote(session: Session, gift: AngelGift) {
     this.play(session, (game, now) => game.angelVote(session.playerId, gift, now));
+  }
+
+  power(session: Session) {
+    this.play(session, (game, now) => game.power(session.playerId, now));
   }
 
   /** Action d'un joueur pendant la partie : refusée avec son message d'erreur, ou envoyée à tous aussitôt. */
