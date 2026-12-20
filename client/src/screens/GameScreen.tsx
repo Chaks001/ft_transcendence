@@ -20,6 +20,7 @@ import ErrorMessage from '../ui/ErrorMessage';
 import Hearts from '../ui/Hearts';
 import Sprite from '../ui/Sprite';
 import XpBar from '../ui/XpBar';
+import { teamLabel } from '../teamLabel';
 
 // Phaser est lourd : il n'est chargé qu'au lancement de la première partie.
 const GameCanvas = lazy(() => import('../game/GameCanvas'));
@@ -173,7 +174,7 @@ function StatusBar({ team, game, onQuit }: { team: TeamView; game: GameView; onQ
   const xp = team.players.find((p) => p.id === game.you.id)?.xp ?? 0;
   const solo = useSolo();
   let label = 'Le groupe';
-  if (game.mode === 'race') label = team.name;
+  if (game.mode === 'race') label = teamLabel(team.name, team.players).label;
   else if (solo) label = 'Vos cœurs';
   return (
     <div className="panel flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2">
@@ -506,10 +507,11 @@ function AngelPanel({ team, game }: { team: TeamView; game: GameView }) {
 // ---------- Course : le groupe adverse ----------
 
 function RivalPanel({ team }: { team: TeamView }) {
+  const rival = teamLabel(team.name, team.players);
   return (
     <aside className="panel flex flex-col gap-3 p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold text-blood-400">{team.name}</span>
+        <span className="font-semibold text-blood-400">{rival.label}</span>
         <span className="text-sm text-parchment/70">
           Étape {Math.min(team.step + 1, team.path.length)} / {team.path.length}
         </span>
@@ -521,7 +523,9 @@ function RivalPanel({ team }: { team: TeamView }) {
       </div>
       <Hearts value={team.hearts} max={team.maxHearts} size={20} />
       <p className="text-sm text-parchment/70">
-        {team.correctAnswers} bonne{team.correctAnswers > 1 ? 's' : ''} réponse{team.correctAnswers > 1 ? 's' : ''} · {team.players.map((p) => p.name).join(', ')}
+        {team.correctAnswers} bonne{team.correctAnswers > 1 ? 's' : ''} réponse{team.correctAnswers > 1 ? 's' : ''}
+        {/* Un joueur seul a déjà son pseudo en titre : inutile de le répéter. */}
+        {!rival.single && ` · ${team.players.map((p) => p.name).join(', ')}`}
       </p>
     </aside>
   );
