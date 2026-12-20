@@ -6,6 +6,9 @@ import { OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessa
 import { ANGEL_GIFTS, type AngelGift, type ClientToServerEvents, type HeroId, type LobbySettings, type Reply } from '@quiz/shared';
 import { AccountsService } from '../accounts/accounts.service';
 import { readCookie, SESSION_COOKIE } from '../accounts/cookies';
+import { ChatService } from '../chat/chat.service';
+import { FriendsError, FriendsService } from '../friends/friends.service';
+import { PresenceService } from '../friends/presence.service';
 import { GameError, LobbiesService } from './lobbies.service';
 import type { GameServer, GameSocket } from './lobby';
 
@@ -21,6 +24,9 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   constructor(
     private readonly lobbies: LobbiesService,
     private readonly accounts: AccountsService,
+    private readonly friends: FriendsService,
+    private readonly presence: PresenceService,
+    private readonly chat: ChatService,
   ) {}
 
   afterInit(server: GameServer) {
@@ -36,11 +42,16 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     void this.linkAccount(socket);
   }
 
-  /** Retrouve le compte du joueur grâce au cookie de session (le navigateur l'envoie avec la connexion). */
+  /**
+   * Retrouve le compte du joueur grâce au cookie de session (le navigateur l'envoie avec la connexion),
+   * et le marque en ligne pour ses amis.
+   */
   private async linkAccount(socket: GameSocket) {
     try {
       const user = await this.accounts.userOfSession(readCookie(socket.handshake, SESSION_COOKIE));
       socket.data.session.userId = user?.id ?? null;
+      // L'onglet a pu se fermer pendant la lecture du compte : il ne faut pas le compter en ligne.
+      if (user && socket.connected) await this.friends.connected(user.id, socket);
     } catch {
       // Base indisponible : le joueur joue en invité.
       socket.data.session.userId = null;
@@ -49,6 +60,8 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   handleDisconnect(socket: GameSocket) {
     this.lobbies.disconnect(socket, socket.data.session);
+    // Base indisponible : ses amis ne sont pas prévenus, ce n'est pas grave.
+    this.friends.disconnected(socket).catch(() => {});
   }
 
   // La valeur retournée par chaque méthode est la réponse envoyée au client (l'« accusé de réception »).
@@ -91,7 +104,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     return reply(() => {
       const s = settings as Partial<LobbySettings> | null;
       if (!s || !Array.isArray(s.categories) || !s.categories.every((c) => typeof c === 'string')) throw new GameError('Réglages invalides.');
-      this.lobbies.setSettings(data.session, { mode: s.mode!, categories: s.categories, difficulty: s.difficulty! });
+      this.lobbies.setSettings(data.session, { mode: s.mode!, length: s.length!, categories: s.categories, difficulty: s.difficulty! });
     });
   }
 
@@ -116,6 +129,57 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       if (typeof gift !== 'string' || !Object.hasOwn(ANGEL_GIFTS, gift)) throw new GameError('Choix invalide.');
       this.lobbies.angelVote(data.session, gift as AngelGift);
     });
+  }
+
+  @On('game:power')
+  power({ data }: GameSocket) {
+    return reply(() => this.lobbies.power(data.session));
+  }
+
+  // ---------- Chat privé (comptes seulement) ----------
+
+  @On('chat:send')
+  send(socket: GameSocket, payload: { to: unknown; text: unknown }) {
+    return replyAsync(async () => this.chat.send(this.account(socket), asInteger(payload?.to), asString(payload?.text)));
+  }
+
+  @On('chat:invite')
+  invite(socket: GameSocket, payload: { to: unknown }) {
+    return replyAsync(async () => {
+      const from = this.account(socket);
+      // Le code est lu avant l'envoi : une erreur (pas de salon, partie lancée) arrête tout.
+      await this.chat.invite(from, asInteger(payload?.to), this.lobbies.inviteCode(socket.data.session));
+    });
+  }
+
+  @On('chat:read')
+  async read(socket: GameSocket, payload: { from: unknown }) {
+    const userId = this.presence.userOfSocket(socket);
+    if (userId !== null && Number.isInteger(payload?.from)) await this.chat.markRead(userId, payload.from as number).catch(() => {});
+  }
+
+  @On('chat:typing')
+  async typing(socket: GameSocket, payload: { to: unknown }) {
+    const userId = this.presence.userOfSocket(socket);
+    if (userId !== null && Number.isInteger(payload?.to)) await this.chat.typing(userId, payload.to as number).catch(() => {});
+  }
+
+  /** Compte de cette connexion ; un invité ne peut pas discuter. */
+  private account(socket: GameSocket): number {
+    const userId = this.presence.userOfSocket(socket);
+    if (userId === null) throw new GameError('Connectez-vous pour discuter avec vos amis.');
+    return userId;
+  }
+}
+
+/** Comme `reply`, pour une demande qui attend la base de données. Les refus du chat sont des `FriendsError`. */
+async function replyAsync(action: () => Promise<void>): Promise<Reply> {
+  try {
+    await action();
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof GameError || error instanceof FriendsError) return { ok: false, error: error.message };
+    throw error;
   }
 }
 

@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { defaultHero, isHero, type HeroId } from '@quiz/shared';
 
 /** Dossier des avatars. En développement : server/data/avatars (ignoré par git). */
 export const AVATAR_DIR = resolve(process.env.AVATAR_DIR ?? 'data/avatars');
@@ -34,4 +35,12 @@ export async function saveAvatar(userId: number, data: Buffer, type: ImageType):
 /** Supprime un ancien avatar (rien à faire s'il n'existe plus). */
 export async function deleteAvatar(name: string | null) {
   if (name && AVATAR_FILE_PATTERN.test(name)) await rm(join(AVATAR_DIR, name), { force: true });
+}
+
+/** Ce que le client reçoit pour dessiner l'avatar d'un compte : l'image envoyée, sinon le héros choisi (ou celui par défaut). */
+export function avatarView(user: { id: number; avatar: string | null; avatarHero: string | null }): { avatarUrl: string | null; avatarHero: HeroId } {
+  return {
+    avatarUrl: user.avatar ? `/api/avatars/${user.avatar}` : null,
+    avatarHero: isHero(user.avatarHero) ? user.avatarHero : defaultHero(user.id),
+  };
 }

@@ -61,7 +61,7 @@ export function createCharacterAnims(scene: Phaser.Scene) {
   }
 }
 
-/** Un personnage posé sur le sol : `x`, `y` sont la position de ses pieds. */
+/** Un personnage posé sur le sol : `x`, `y` sont la position de ses pieds. `size` : 1 = taille normale. */
 export class Character extends Phaser.GameObjects.Sprite {
   readonly info: CharacterInfo;
 
@@ -71,12 +71,13 @@ export class Character extends Phaser.GameObjects.Sprite {
     x: number,
     y: number,
     facingLeft = false,
+    readonly size = 1,
   ) {
     const info = CHARACTERS[characterId];
-    super(scene, x, y - info.lift, animKey(characterId, 'idle'));
+    super(scene, x, y - info.lift * size, animKey(characterId, 'idle'));
     this.info = info;
     this.setOrigin(info.originX, info.originY);
-    this.setScale(info.scale);
+    this.setScale(info.scale * size);
     this.setFlipX(facingLeft);
     scene.add.existing(this);
     this.play({ key: animKey(characterId, 'idle'), startFrame: Math.floor(Math.random() * (info.anims.idle?.frames ?? 1)) });
@@ -104,6 +105,11 @@ export class Character extends Phaser.GameObjects.Sprite {
 
   /** Hauteur visible à l'écran : pour placer un nom ou une barre de vie au-dessus. */
   get headY(): number {
-    return this.y - this.info.height;
+    return this.y - this.info.height * this.size;
+  }
+
+  /** Hauteur visible du personnage à l'écran. */
+  get visibleHeight(): number {
+    return this.info.height * this.size;
   }
 }

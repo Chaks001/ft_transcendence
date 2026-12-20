@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { closeNotice, openAccountPage, useAccount } from './net/account';
+import { useFriends } from './net/friends';
 import { resumeHere } from './net/socket';
 import { useStore } from './net/store';
 import Account from './screens/Account';
+import ChatDock from './screens/Chat';
 import GameScreen from './screens/GameScreen';
 import Home from './screens/Home';
 import Lobby from './screens/Lobby';
@@ -16,6 +18,7 @@ export default function App() {
   const result = useStore((s) => s.result);
   const kicked = useStore((s) => s.kicked);
   const accountPage = useAccount((s) => s.page);
+  const me = useAccount((s) => s.me);
 
   const playing = lobby?.status === 'playing';
   let screen;
@@ -26,13 +29,20 @@ export default function App() {
   else screen = <Lobby lobby={lobby} />;
   const showResult = !!lobby && !!result && !kicked;
 
+  // En partie, la page fait exactement la hauteur de la fenêtre : tout est visible sans faire défiler.
+  // min-h : sur un écran vraiment trop petit, on accepte de faire défiler plutôt que de tout écraser.
+  const layout = playing ? 'h-dvh min-h-[640px] gap-3 pt-2 pb-4' : 'min-h-screen gap-6 py-4';
+
   return (
-    <main className="dungeon-bg flex min-h-screen flex-col items-center gap-6 px-4 py-4 text-parchment sm:px-8">
+    <main className={`dungeon-bg flex flex-col items-center px-4 text-parchment sm:px-8 ${layout}`}>
       {/* Sous une fenêtre, le reste de la page ne répond plus (ni à la souris, ni au clavier). */}
       <div className="contents" inert={kicked || showResult}>
-        <Header showTitle={!!lobby || !!accountPage} showAccount={!lobby} />
+        {/* Le titre ramène à l'accueil depuis les pages du compte ; dans un salon ou en partie, il reste du texte (on en sort avec « Quitter »). */}
+        <Header showTitle={!!lobby || !!accountPage} titleLinksHome={!lobby && !!accountPage} showAccount={!lobby} compact={playing} />
         <Notice />
         {screen}
+        {/* Pas de chat pendant une partie : le vote doit rester secret. Les messages reçus attendent, avec leur badge. */}
+        {me && !playing && <ChatDock />}
       </div>
       {showResult && <ResultDialog result={result} />}
       {kicked && (
@@ -78,6 +88,24 @@ function LeaderboardButton() {
   );
 }
 
+/** Bouton des amis (comptes seulement), avec le nombre de demandes reçues. */
+function FriendsButton() {
+  const me = useAccount((s) => s.me);
+  const received = useFriends()?.received.length ?? 0;
+  if (!me) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => openAccountPage('friends')}
+      aria-label={received > 0 ? `Amis, ${received} demande${received > 1 ? 's' : ''} reçue${received > 1 ? 's' : ''}` : undefined}
+      className={`${HEADER_BUTTON} flex items-center gap-2`}
+    >
+      Amis
+      {received > 0 && <span className="bg-blood-500 px-1.5 text-parchment">{received}</span>}
+    </button>
+  );
+}
+
 /** Bouton du compte : avatar et pseudo si connecté, sinon « Se connecter ». */
 function AccountButton() {
   const me = useAccount((s) => s.me);
@@ -97,21 +125,41 @@ function AccountButton() {
   );
 }
 
-/** Titre, compte, boutons du son et de la musique, état de la connexion. */
-function Header({ showTitle, showAccount }: { showTitle: boolean; showAccount: boolean }) {
+/** Titre, compte, boutons du son et de la musique, état de la connexion. `compact` : version réduite pendant la partie. */
+function Header({
+  showTitle,
+  titleLinksHome,
+  showAccount,
+  compact,
+}: {
+  showTitle: boolean;
+  titleLinksHome: boolean;
+  showAccount: boolean;
+  compact: boolean;
+}) {
   const connected = useStore((s) => s.connected);
   const ping = useStore((s) => s.ping);
   const [muted, setMutedState] = useState(isMuted);
   const [musicOff, setMusicOffState] = useState(isMusicOff);
 
   return (
-    <header className="flex w-full max-w-6xl flex-wrap items-center justify-between gap-3">
+    <header className="flex w-full max-w-6xl shrink-0 flex-wrap items-center justify-between gap-3">
       {/* Sur l'accueil, le grand titre suffit. */}
-      <h1 className={`title-gothic text-4xl ${showTitle ? '' : 'invisible'}`}>Le Donjon du Savoir</h1>
-      <div className="flex flex-wrap items-center gap-3 text-sm">
+      <h1 className={`title-gothic ${compact ? 'text-2xl' : 'text-4xl'} ${showTitle ? '' : 'invisible'}`}>
+        {titleLinksHome ? (
+          // Un vrai bouton : utilisable au clavier (Tab, puis Entrée), annoncé par les lecteurs d'écran.
+          <button type="button" onClick={() => openAccountPage(null)} title="Retour à l’accueil" className="cursor-pointer hover:text-parchment focus:outline-none focus-visible:ring-4 focus-visible:ring-gold-300">
+            Le Donjon du Savoir
+          </button>
+        ) : (
+          'Le Donjon du Savoir'
+        )}
+      </h1>
+      <div className={`flex flex-wrap items-center gap-3 ${compact ? 'text-xs' : 'text-sm'}`}>
         {showAccount && (
           <>
             <LeaderboardButton />
+            <FriendsButton />
             <AccountButton />
           </>
         )}

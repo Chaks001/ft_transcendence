@@ -2,11 +2,11 @@
 // Le compte est facultatif : un invité joue avec un simple pseudo. Le cookie de session est géré par le navigateur.
 
 import { useSyncExternalStore } from 'react';
-import type { AccountReply, AuthProviders, LoginBody, Me, SignupBody } from '@quiz/shared';
+import type { AccountReply, AuthProviders, HeroId, LoginBody, Me, SignupBody } from '@quiz/shared';
 import { socket } from './socket';
 
 /** Écran du compte ouvert à la place de l'accueil, ou null. */
-export type AccountPage = 'login' | 'signup' | 'profile' | 'leaderboard';
+export type AccountPage = 'login' | 'signup' | 'profile' | 'leaderboard' | 'friends' | 'player';
 
 export interface AccountState {
   /** Compte connecté, ou null (invité). */
@@ -17,9 +17,12 @@ export interface AccountState {
   page: AccountPage | null;
   /** Message à montrer une fois (retour de la connexion 42). */
   notice: { text: string; error: boolean } | null;
+  /** Joueur dont le profil est ouvert (page « player »), et la page où revenir ensuite. */
+  playerId: number | null;
+  returnTo: AccountPage | null;
 }
 
-let state: AccountState = { me: null, loaded: false, providers: { fortyTwo: false }, page: null, notice: null };
+let state: AccountState = { me: null, loaded: false, providers: { fortyTwo: false }, page: null, notice: null, playerId: null, returnTo: null };
 const listeners = new Set<() => void>();
 
 function setAccount(patch: Partial<AccountState>) {
@@ -37,8 +40,19 @@ export function useAccount<T>(selector: (s: AccountState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
 
+/** Identifiant du compte connecté (null : invité), pour le code hors de React. */
+export function myId(): number | null {
+  return state.me?.id ?? null;
+}
+
 export function openAccountPage(page: AccountPage | null) {
   setAccount({ page, notice: null });
+}
+
+/** Ouvre le profil d'un joueur (le sien : la page « Mon profil »). « Retour » ramène à la page actuelle. */
+export function openPlayer(userId: number) {
+  if (userId === state.me?.id) return openAccountPage('profile');
+  setAccount({ page: 'player', playerId: userId, returnTo: state.page === 'player' ? state.returnTo : state.page, notice: null });
 }
 
 export function closeNotice() {
@@ -89,7 +103,7 @@ async function reconnectAfter(action: Promise<string | null>): Promise<string | 
   return error;
 }
 export const rename = (username: string) => send('/api/users/me', 'PATCH', { username });
-export const removeAvatar = () => send('/api/users/me/avatar', 'DELETE');
+export const chooseHero = (hero: HeroId) => send('/api/users/me/hero', 'PUT', { hero });
 
 export function uploadAvatar(file: File) {
   const form = new FormData();

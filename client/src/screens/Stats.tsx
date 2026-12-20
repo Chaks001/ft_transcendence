@@ -5,12 +5,14 @@ import {
   LEADERBOARDS,
   MODE_NAMES,
   WIN_RATE_MIN_GAMES,
+  type AchievementView,
   type LeaderboardKind,
   type LeaderboardReply,
   type MatchSummary,
+  type PlayerStats,
   type StatsReply,
 } from '@quiz/shared';
-import { openAccountPage, useAccount } from '../net/account';
+import { openAccountPage, openPlayer, useAccount } from '../net/account';
 import { fetchLeaderboard, fetchMyStats } from '../net/stats';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
@@ -44,13 +46,38 @@ export function MyStats() {
 
   if (!reply) return <p className="panel p-6">Chargement des statistiques…</p>;
   if (!reply.ok) return <ErrorMessage error={reply.error} />;
-  const { stats, achievements, history } = reply;
+  return (
+    <StatsSections
+      title="Mes statistiques"
+      noGames="Aucune partie pour l’instant. Jouez une partie en étant connecté : elle apparaîtra ici."
+      stats={reply.stats}
+      achievements={reply.achievements}
+      history={reply.history}
+    />
+  );
+}
+
+/** Statistiques, succès et dernières parties d'un joueur (le sien, ou un autre depuis son profil). */
+export function StatsSections({
+  title,
+  noGames,
+  stats,
+  achievements,
+  history,
+}: {
+  title: string;
+  /** Texte à la place de l'historique quand il est vide. */
+  noGames: string;
+  stats: PlayerStats;
+  achievements: AchievementView[];
+  history: MatchSummary[];
+}) {
   const unlocked = new Map(achievements.map((a) => [a.code, a.unlockedAt]));
 
   return (
     <div className="flex flex-col gap-6">
       <div className="panel flex flex-col gap-4 p-6">
-        <h2 className="title-gothic text-5xl">Mes statistiques</h2>
+        <h2 className="title-gothic text-5xl">{title}</h2>
         <XpBar xp={stats.xp} />
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Tile label="Parties" value={stats.games} />
@@ -89,7 +116,7 @@ export function MyStats() {
       <div className="panel flex flex-col gap-4 p-6">
         <h2 className="title-gothic text-5xl">Dernières parties</h2>
         {history.length === 0 ? (
-          <p>Aucune partie pour l’instant. Jouez une partie en étant connecté : elle apparaîtra ici.</p>
+          <p>{noGames}</p>
         ) : (
           <ul className="flex flex-col gap-3">
             {history.map((match) => (
@@ -210,13 +237,14 @@ export function Leaderboard() {
                 <tr key={entry.userId} className={`border-b-2 border-ink/60 ${entry.userId === myId ? 'bg-stone-700' : ''}`}>
                   <td className="py-2 pr-2 font-semibold text-gold-300">{entry.rank}</td>
                   <td className="py-2 pr-2">
-                    <span className="flex items-center gap-2">
-                      <Avatar me={{ id: entry.userId, avatarUrl: entry.avatarUrl }} size={32} />
+                    {/* Un bouton, pas un lien : il change d'écran sans changer l'adresse de la page. */}
+                    <button type="button" onClick={() => openPlayer(entry.userId)} className="flex items-center gap-2 text-left hover:text-gold-300 hover:underline">
+                      <Avatar me={entry} size={32} />
                       <span className="truncate">
                         {entry.username}
                         {entry.userId === myId && ' (vous)'}
                       </span>
-                    </span>
+                    </button>
                   </td>
                   <td className="py-2 pr-2 text-right font-semibold">{format(entry.value)}</td>
                   <td className="hidden py-2 pr-2 text-right sm:table-cell">{entry.games}</td>

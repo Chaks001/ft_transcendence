@@ -1,5 +1,5 @@
-// La musique : une boucle à la fois, avec un fondu quand elle change (accueil, couloir, boss, victoire).
-// Morceaux CC0, voir CREDITS.md. Elle passe par le volume général : « Son coupé » la coupe aussi.
+// La musique : une boucle à la fois, avec un fondu quand elle change (accueil, une par région, boss, victoire).
+// Morceaux libres, voir CREDITS.md. Elle passe par le volume général : « Son coupé » la coupe aussi.
 
 import { readStored, writeStored } from '../storage';
 import { audio, fade, loadBuffer, onFirstGesture } from './context';
@@ -7,7 +7,11 @@ import { audio, fade, loadBuffer, onFirstGesture } from './context';
 const TRACKS = {
   menu: { file: 'menu.ogg', loop: true },
   corridor: { file: 'corridor.ogg', loop: true },
+  forest: { file: 'forest.ogg', loop: true },
+  desert: { file: 'desert.ogg', loop: true },
   boss: { file: 'boss.ogg', loop: true },
+  bossForest: { file: 'boss-forest.ogg', loop: true },
+  bossDesert: { file: 'boss-desert.ogg', loop: true },
   victory: { file: 'victory.ogg', loop: false },
 };
 export type Track = keyof typeof TRACKS;
