@@ -131,6 +131,11 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     });
   }
 
+  @On('game:power')
+  power({ data }: GameSocket) {
+    return reply(() => this.lobbies.power(data.session));
+  }
+
   // ---------- Chat privé (comptes seulement) ----------
 
   @On('chat:send')

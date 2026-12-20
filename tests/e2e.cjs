@@ -23,6 +23,8 @@ async function main() {
   check("seul l'hôte change les réglages", (await guest.ask('lobby:setSettings', { ...host.lobby.settings, difficulty: 'hard' })).ok === false);
   check('choix du héros', (await guest.ask('lobby:setHero', 'wizard')).ok);
   check('héros inconnu refusé', (await guest.ask('lobby:setHero', 'dragon')).ok === false);
+  check('héros déjà pris dans le groupe refusé', (await third.ask('lobby:setHero', 'wizard')).ok === false);
+  check('un héros par joueur dans le groupe', new Set(host.lobby.players.map((p) => p.hero)).size === 3);
   check('au moins une catégorie', (await host.ask('lobby:setSettings', { mode: 'coop', categories: [], difficulty: 'easy' })).ok === false);
   check('passage en course', (await host.ask('lobby:setSettings', { mode: 'race', categories: ['morts'], difficulty: 'easy' })).ok);
   await until(() => host.lobby.settings.mode === 'race');

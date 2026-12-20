@@ -79,6 +79,12 @@ export interface QuestionView {
   image?: string;
   /** 4 réponses, ou 2 pour une question à deux choix. */
   choices: string[];
+  /** Réponses retirées par le Mage (on ne peut plus voter pour elles). */
+  removed: number[];
+  /** Le Chevalier a levé son bouclier pour cette question. */
+  shield: boolean;
+  /** La Chasseresse a encoché une flèche pour cette question. */
+  arrow: boolean;
 }
 
 export interface RevealView {
@@ -87,8 +93,12 @@ export interface RevealView {
   teamAnswer: number | null;
   /** hit : le groupe frappe le monstre. hurt : le monstre frappe le groupe. */
   outcome: 'hit' | 'hurt';
-  /** Vrai si ce coup a vaincu le monstre. */
+  /** Vrai si ce coup (ou la flèche) a vaincu le monstre. */
   killed: boolean;
+  /** Bouclier levé : une mauvaise réponse ne coûte pas de cœur. */
+  shield: boolean;
+  /** Flèche tirée : le monstre perd un cœur de plus, quelle que soit la réponse. */
+  arrow: boolean;
   /** Vote de chaque joueur (null : pas de vote). */
   votes: Record<string, number | null>;
 }
@@ -101,6 +111,8 @@ export interface TeamPlayerView {
   /** A voté pour la question ou l'ange en cours (on ne dit pas quoi avant la révélation). */
   voted: boolean;
   xp: number;
+  /** A déjà lancé le pouvoir de son héros (une fois par partie). */
+  powerUsed: boolean;
 }
 
 /**
@@ -190,6 +202,8 @@ export interface ClientToServerEvents {
   /** Vote pour une réponse (0 à 3), modifiable jusqu'à la fin du temps. */
   'game:vote': (choice: number, ack: Ack) => void;
   'game:angelVote': (gift: AngelGift, ack: Ack) => void;
+  /** Lance le pouvoir de son héros (une fois par partie, pendant une question). */
+  'game:power': (ack: Ack) => void;
   /** Message privé à un ami (compte connecté). */
   'chat:send': (payload: { to: number; text: string }, ack: Ack) => void;
   /** Invite un ami dans le salon où l'on attend. */
