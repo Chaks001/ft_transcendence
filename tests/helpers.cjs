@@ -30,10 +30,19 @@ async function until(condition, timeoutMs = 10_000) {
   return false;
 }
 
-/** Connecte un joueur, qui retient ce que le serveur lui envoie. Le même jeton permet de revenir dans sa partie. */
-function connect(token = randomUUID()) {
+/**
+ * Connecte un joueur, qui retient ce que le serveur lui envoie. Le même jeton permet de revenir dans sa partie.
+ * `cookie` : connexion avec un compte (cookie de session reçu par `account`).
+ */
+function connect(token = randomUUID(), cookie = undefined) {
   // rejectUnauthorized : accepte le certificat auto-signé de docker compose (seulement dans les tests).
-  const socket = io(SERVER_URL, { auth: { token }, transports: ['websocket'], forceNew: true, rejectUnauthorized: false });
+  const socket = io(SERVER_URL, {
+    auth: { token },
+    transports: ['websocket'],
+    forceNew: true,
+    rejectUnauthorized: false,
+    ...(cookie && { extraHeaders: { cookie } }),
+  });
   const player = {
     socket,
     token,
@@ -53,4 +62,29 @@ function connect(token = randomUUID()) {
   return player;
 }
 
-module.exports = { check, finish, wait, until, connect };
+/** Crée un compte neuf (pseudo `name` suivi de 6 caractères) et renvoie son cookie de session et un appel à l'API. */
+async function account(name) {
+  // Certificat auto-signé de docker compose (seulement dans les tests).
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+  const username = `${name}${randomUUID().slice(0, 6)}`;
+  const response = await fetch(`${SERVER_URL}/api/auth/signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `${username}@test.local`, username, password: 'motdepasse' }),
+  });
+  const reply = await response.json();
+  if (!reply.ok) throw new Error(`inscription refusée : ${reply.error}`);
+  const cookie = response.headers.get('set-cookie').split(';')[0];
+  /** Appel à l'API avec le cookie du compte. */
+  const api = async (path, method = 'GET', body = undefined) => {
+    const init = { method, headers: { cookie } };
+    if (body) {
+      init.headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
+    return (await fetch(`${SERVER_URL}${path}`, init)).json();
+  };
+  return { id: reply.me.id, username, cookie, api };
+}
+
+module.exports = { SERVER_URL, check, finish, wait, until, connect, account };

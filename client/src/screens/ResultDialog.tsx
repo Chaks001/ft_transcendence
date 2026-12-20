@@ -1,17 +1,34 @@
 import { useEffect } from 'react';
-import { HERO_NAMES, type GameResult } from '@quiz/shared';
+import { HERO_NAMES, type GameResult, type Victory } from '@quiz/shared';
 import { closeResult, socket } from '../net/socket';
-import { hasWon, useStore } from '../net/store';
+import { hasWon, useSolo, useStore } from '../net/store';
 import { playDefeat } from '../sound';
 import Button from '../ui/Button';
 import Confetti from '../ui/Confetti';
 import Sprite from '../ui/Sprite';
 import XpBar from '../ui/XpBar';
+import { teamLabel } from '../teamLabel';
+
+type Label = ReturnType<typeof teamLabel>;
+
+/**
+ * Phrase de victoire d'une course : « Les Lions remportent… » ou « Arthur remporte… » (groupe d'un seul joueur).
+ * Le boss final n'est cité que s'il a vraiment été vaincu. Pas de « il » ni « elle » pour un joueur seul : on ne
+ * sait pas qui joue, alors les tournures restent neutres.
+ */
+function raceSentence(winner: Label, rival: Label | undefined, victory: Victory): string {
+  const subject = `${winner.label} ${winner.single ? 'remporte' : 'remportent'} la course`;
+  if (victory === 'boss') return subject + (winner.single ? ' en vainquant le boss final.' : ' : ils ont vaincu le boss final les premiers.');
+  if (rival?.single) return `${subject} : ${rival.label} ${victory === 'rivalFell' ? 'n’a plus de cœurs' : 'a quitté la partie'}.`;
+  const their = winner.single ? 'ses' : 'leurs';
+  return `${subject} : ${their} rivaux ${victory === 'rivalFell' ? 'sont tombés' : 'ont quitté la partie'}.`;
+}
 
 /** Fin de partie : victoire ou défaite, puis l'expérience gagnée par chacun. */
 export default function ResultDialog({ result }: { result: GameResult }) {
   const playerId = useStore((s) => s.playerId);
   const won = hasWon(result, playerId);
+  const solo = useSolo();
   const minutes = Math.floor(result.durationMs / 60_000);
   const seconds = Math.round((result.durationMs % 60_000) / 1000);
 
@@ -22,9 +39,15 @@ export default function ResultDialog({ result }: { result: GameResult }) {
 
   const title = won ? 'Victoire !' : 'Défaite…';
   let subtitle = won ? 'Le boss final est vaincu : le château vous appartient.' : 'Le groupe est tombé en chemin.';
+  if (solo && !won) subtitle = 'Le donjon a eu raison de vous.';
+  // Nom affiché de chaque groupe (avec les joueurs partis en route : c'est le groupe du début de la partie).
+  const labels = new Map(result.teams.map((t) => [t.team, teamLabel(t.name, result.players.filter((p) => p.team === t.team))]));
   if (result.mode === 'race') {
     const winner = result.teams.find((t) => t.won);
-    subtitle = winner ? `${winner.name} remportent la course.` : 'Aucun groupe ne remporte la course.';
+    const rival = result.teams.find((t) => !t.won);
+    subtitle = winner
+      ? raceSentence(labels.get(winner.team)!, rival && labels.get(rival.team), winner.victory ?? 'boss')
+      : 'Aucun groupe ne remporte la course.';
   }
 
   const players = [...result.players].sort((a, b) => b.xp - a.xp);
@@ -47,9 +70,9 @@ export default function ResultDialog({ result }: { result: GameResult }) {
           <div className="grid grid-cols-2 gap-3">
             {result.teams.map((t) => (
               <div key={t.team} className={`border-[3px] border-ink p-3 text-center ${t.won ? 'bg-gold-500/25' : 'bg-stone-950/60'}`}>
-                <p className="font-semibold text-gold-400">{t.name}</p>
+                <p className="font-semibold text-gold-400">{labels.get(t.team)!.label}</p>
                 <p>
-                  Étape {Math.min(t.step + 1, t.pathLength)} / {t.pathLength} {t.won && '· vainqueurs'}
+                  Étape {Math.min(t.step + 1, t.pathLength)} / {t.pathLength} {t.won && (labels.get(t.team)!.single ? '· victoire' : '· vainqueurs')}
                 </p>
               </div>
             ))}
@@ -63,6 +86,7 @@ export default function ResultDialog({ result }: { result: GameResult }) {
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">
                   {p.name} <span className="text-sm text-parchment/60">· {HERO_NAMES[p.hero]}</span>
+                  {p.left && <span className="ml-2 text-sm text-blood-400">a quitté la partie</span>}
                 </p>
                 <p className="text-sm text-parchment/75">
                   {p.correct} bonne{p.correct > 1 ? 's' : ''} réponse{p.correct > 1 ? 's' : ''} sur {p.answered}

@@ -1,6 +1,6 @@
 // Routes /api/users/me (profil du compte connecté) et /api/avatars (images des avatars).
 
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Put, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Put, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AVATAR_MAX_BYTES, type AccountReply } from '@quiz/shared';
 import type { Request, Response } from 'express';
@@ -28,11 +28,11 @@ export class ProfileController {
     return this.accounts.reply(async () => this.accounts.setAvatar(await this.user(req), file?.buffer));
   }
 
-  /** DELETE /api/users/me/avatar : retour à l'avatar par défaut. */
-  @Delete('avatar')
+  /** PUT /api/users/me/hero { hero } : choisit un des 4 héros comme avatar (l'image envoyée est supprimée). */
+  @Put('hero')
   @HttpCode(200)
-  removeAvatar(@Req() req: Request): Promise<AccountReply> {
-    return this.accounts.reply(async () => this.accounts.removeAvatar(await this.user(req)));
+  setHero(@Req() req: Request, @Body() body: unknown): Promise<AccountReply> {
+    return this.accounts.reply(async () => this.accounts.setHero(await this.user(req), body));
   }
 
   private async user(req: Request): Promise<User> {

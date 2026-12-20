@@ -36,6 +36,8 @@ export interface Lobby {
   /** Partie en cours, s'il y en a une, et le minuteur qui la fait avancer. */
   game: Game | null;
   loop?: NodeJS.Timeout;
+  /** Comptes des joueurs partis pendant la partie en cours (identifiant du joueur → compte, ou null pour un invité). */
+  departed: Map<string, number | null>;
   /** Résultat de la dernière partie, renvoyé à qui se reconnecte après la fin. */
   lastResult: GameResult | null;
 }

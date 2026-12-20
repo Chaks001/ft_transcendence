@@ -157,6 +157,7 @@ export interface LeaderboardEntry {
   userId: number;
   username: string;
   avatarUrl: string | null;
+  avatarHero: HeroId;
   value: number;
   games: number;
   level: number;

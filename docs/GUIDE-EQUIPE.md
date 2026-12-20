@@ -33,6 +33,8 @@ Pour essayer à plusieurs sans réunir l'équipe : créez un salon dans le navig
 | Changer les tables de la base | `server/prisma/schema.prisma` (voir « Comptes et base de données ») |
 | Changer les comptes (inscription, connexion, avatar, 42) | `server/src/accounts/`, `client/src/screens/Account.tsx` |
 | Ajouter un succès, changer un classement | `shared/src/stats.ts` (liste et règles), écran : `client/src/screens/Stats.tsx` |
+| Changer les amis, le blocage, les profils publics | `server/src/friends/`, `client/src/screens/Friends.tsx`, `Player.tsx` |
+| Changer le chat privé | `server/src/chat/`, `shared/src/chat.ts`, `client/src/net/chat.ts`, `client/src/screens/Chat.tsx` |
 
 Dans `client/public/assets/decor/`, six images ne sont pas encore utilisées : `coin`, `chest_full_open`, `flask_big_red`, `flask_big_blue`, `crate` et `skull`. Elles sont gardées pour les règles prévues (pièces, marchand, coffres, potions, décor).
 
@@ -68,8 +70,8 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 - **Changer une table** : modifier `schema.prisma`, puis, dans `server/`, avec une base lancée, `DATABASE_URL=… npx prisma migrate dev --name <nom>`. Commiter le nouveau dossier de `prisma/migrations/`. Sans Docker, `npx prisma dev` lance une petite base PostgreSQL locale et affiche son adresse.
 - **Mots de passe** : hachés et salés avec scrypt (`server/src/accounts/password.ts`). On ne les garde jamais en clair.
 - **Session** : un cookie `session` (httpOnly, Secure, SameSite=Lax). La base ne garde que l'empreinte du jeton.
-- **Avatar** : PNG, JPEG ou WebP, 2 Mo au plus. Le serveur vérifie le vrai type du fichier. Les images sont rangées dans le volume Docker `avatars`.
-- **API** : `/api/auth/signup`, `login`, `logout`, `me`, `providers`, `42`, `42/callback` ; `/api/users/me` (pseudo), `/api/users/me/avatar` ; `/api/avatars/<fichier>`. Un refus prévu (mot de passe faux, pseudo pris) répond `200` avec `{ ok: false, error }`. Un code d'erreur HTTP s'afficherait en rouge dans la console, et le sujet l'interdit.
+- **Avatar** : un des 4 héros (colonne `avatarHero`), ou une image envoyée : PNG, JPEG ou WebP, 2 Mo au plus. Le serveur vérifie le vrai type du fichier. Les images sont rangées dans le volume Docker `avatars`. L'image passe devant le héros ; choisir un héros supprime l'image. Sans choix : un héros selon le numéro du compte.
+- **API** : `/api/auth/signup`, `login`, `logout`, `me`, `providers`, `42`, `42/callback` ; `/api/users/me` (pseudo), `/api/users/me/avatar` (image), `/api/users/me/hero` (héros) ; `/api/avatars/<fichier>`. Un refus prévu (mot de passe faux, pseudo pris) répond `200` avec `{ ok: false, error }`. Un code d'erreur HTTP s'afficherait en rouge dans la console, et le sujet l'interdit.
 - **Connexion 42** : il faut une application sur l'intra (Redirect URI `https://localhost:8443/api/auth/42/callback`) et ses clés dans `.env` (`FT_CLIENT_ID`, `FT_CLIENT_SECRET`, voir `.env.example`). Sans clés, le bouton 42 est caché. Chaque membre de l'équipe doit avoir ces clés dans son propre `.env`. **Le secret de l'intra expire** : il faut alors copier le nouveau dans `.env`.
 
 ## Statistiques des parties
@@ -80,10 +82,28 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 - **Classements** : XP totale, victoires, % de victoires (5 parties minimum). Deux joueurs à égalité ont la même place.
 - **API** : `GET /api/stats/me` (connecté), `GET /api/stats/leaderboard?by=xp|wins|winRate` (tout le monde). Un invité voit le classement avec le message « Connectez-vous pour gagner de l'XP et apparaître dans le classement », mais il n'y apparaît jamais et n'a pas de statistiques.
 
+## Amis et profils
+
+- Réservé aux comptes. Une demande d'ami s'envoie par pseudo (ou depuis le profil d'un joueur) et doit être acceptée. Si les deux joueurs se demandent l'un l'autre, c'est accepté tout de suite.
+- **Table** `Friendship` : une ligne par paire (`askerId` → `askedId`), avec `accepted` (faux : demande en attente).
+- **En ligne** : un compte est en ligne tant qu'il a au moins une connexion Socket.IO ouverte (`server/src/friends/presence.service.ts`, en mémoire). Le statut n'est montré qu'aux amis.
+- **Temps réel** : quand la liste change ou qu'un ami se connecte ou se déconnecte, le serveur envoie `friends:changed` aux comptes concernés ; le client recharge `GET /api/friends` (`client/src/net/friends.ts`).
+- **API** : `GET /api/friends`, `POST /api/friends { username }`, `POST /api/friends/:id/accept`, `DELETE /api/friends/:id` (retirer, refuser ou annuler), pour un compte connecté ; `GET /api/players/:id` (profil public : statistiques, succès, parties), pour tout le monde. L'email d'un joueur n'est jamais renvoyé aux autres.
+- **Écrans** : bouton « Amis » dans l'en-tête (avec le nombre de demandes reçues), page « Mes amis », profil d'un joueur (clic sur un nom dans le classement ou dans la liste d'amis).
+- **Bloquer** (`Block`) : retire l'amitié et les demandes ; le joueur bloqué ne peut plus écrire ni redemander (on ne lui dit pas qu'il est bloqué). `POST` / `DELETE /api/friends/:id/block`.
+
+## Chat privé
+
+- Seulement **entre amis**, pour les comptes. Bouton « Messages » en bas à droite (avec le nombre de messages non lus), **caché pendant une partie** : le vote doit rester secret. Les messages reçus attendent, avec leur badge.
+- **Table** `Message` : expéditeur, destinataire, texte (500 caractères au plus, règles dans `shared/src/chat.ts`), code de salon pour une invitation, date d'envoi, date de lecture.
+- **Socket.IO** (`lobby/game.gateway.ts` → `chat/chat.service.ts`) : `chat:send`, `chat:invite` (le code du salon où l'on attend), `chat:read`, `chat:typing`. Le serveur renvoie `chat:message` aux deux comptes (tous leurs onglets), `chat:read` (« Vu ») et `chat:typing` (« … écrit »). Au plus 10 messages par 10 secondes et par compte.
+- **Historique** : `GET /api/chat/:ami?before=<id>`, par pages de 50.
+- Depuis le chat : voir le profil de l'ami (hors salon), l'inviter dans son salon (bouton « Rejoindre » chez lui), le bloquer.
+
 ## Tests
 
 - `npm test` : les règles (majorité, parcours par longueur et région, groupes de monstres, dégâts et parade, ange, course, victoire, défaite), les comptes (mots de passe, formulaires, avatars) et les statistiques (succès, classements), sans réseau.
-- `npm run test:e2e` (serveur lancé) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin).
+- `npm run test:e2e` (serveur et base lancés) : une vraie partie par le réseau (salon, course, votes, reconnexion, fin), puis les amis (demandes, statut en ligne, profils) et le chat (messages, historique, lu, invitation, blocage).
 - `npm run simulate` : l'équilibrage. Joue des milliers de parties avec les vraies règles et des joueurs fictifs (précision de 50 à 90 %), puis affiche les victoires, la durée, les cœurs restants, l'XP et l'endroit où les groupes tombent, par longueur et par nombre de joueurs. Options en tête de `tools/simulate.cjs` (ex. `npm run simulate -- --longueur challenge --joueurs 2`). À relancer après chaque changement de `rules.ts`.
 
 ## Ce qui reste à faire (par modules)
@@ -94,9 +114,11 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 | WebSockets (majeur) | Socket.IO, reconnexion | — |
 | Jeu complet (majeur) | Aventure et course, 3 longueurs, 3 régions | Images de la forêt et du désert, équilibrage |
 | Joueurs à distance (majeur) | Salons avec code, reconnexion | — |
-| Plus de 2 joueurs (majeur) | 1 à 4 par groupe, 2 groupes | — |
-| Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar | Amis et statut en ligne, page de profil des autres joueurs |
-| ORM (mineur) | Prisma 7 : tables `User` et `Session` | Nouvelles tables (parties, statistiques) |
+| Plus de 2 joueurs (majeur) | 1 à 4 par groupe (un par héros), 2 groupes | — |
+| Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar (héros ou image envoyée), amis (demande à accepter), statut en ligne, profil public des joueurs | — |
+| Interagir avec les autres joueurs (majeur) | Chat privé entre amis, profils, amis | — |
+| Chat avancé (mineur) | Blocage, invitation dans un salon, profil depuis le chat, historique gardé, « … écrit » et « Vu » | Notifications de partie dans le chat |
+| ORM (mineur) | Prisma 7 : comptes, sessions, parties, succès, amitiés, messages, blocages | — |
 | Connexion OAuth 42 (mineur) | Bouton « Se connecter avec 42 » | — |
 | Statistiques (mineur) | Parties enregistrées, statistiques, historique, 8 succès, 3 classements | Plus de succès |
 | Gamification (mineur) | XP et niveau pendant la partie | XP gardée entre les parties, succès, classement |
