@@ -4,10 +4,22 @@
 @import '@fontsource/pixelify-sans/600.css';
 @import '@fontsource/jacquard-12/400.css';
 
+/* Chiffres lisibles : les chiffres gothiques de Jacquard 12 se confondent (2 et 8, 1 et 7).
+   Cette police ne contient que les chiffres 0 à 9 (unicode-range) : placée avant Jacquard 12,
+   elle dessine les chiffres en Pixelify Sans et laisse les lettres en gothique. */
+@font-face {
+  font-family: 'Chiffres lisibles';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('@fontsource/pixelify-sans/files/pixelify-sans-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+}
+
 /* Palette et typographie : donjon de pierre, or, parchemin. Tout en pixel art. */
 @theme {
   --font-sans: 'Pixelify Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Jacquard 12', 'Pixelify Sans', serif;
+  --font-display: 'Chiffres lisibles', 'Jacquard 12', 'Pixelify Sans', serif;
 
   --color-ink: #120e16;
   --color-stone-950: #15121b;
