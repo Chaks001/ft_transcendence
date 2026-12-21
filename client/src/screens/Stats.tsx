@@ -225,17 +225,17 @@ export function Leaderboard() {
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b-[3px] border-ink text-sm text-parchment/70">
-                <th scope="col" className="py-1 pr-2">Rang</th>
+                <th scope="col" className="py-1 pr-2 pl-3">Rang</th>
                 <th scope="col" className="py-1 pr-2">Joueur</th>
-                <th scope="col" className="py-1 pr-2 text-right">{LEADERBOARDS[kind].column}</th>
+                <th scope="col" className="py-1 pr-3 text-right sm:pr-2">{LEADERBOARDS[kind].column}</th>
                 <th scope="col" className="hidden py-1 pr-2 text-right sm:table-cell">Parties</th>
-                <th scope="col" className="hidden py-1 text-right sm:table-cell">Niveau</th>
+                <th scope="col" className="hidden py-1 pr-3 text-right sm:table-cell">Niveau</th>
               </tr>
             </thead>
             <tbody>
               {reply.entries.map((entry) => (
                 <tr key={entry.userId} className={`border-b-2 border-ink/60 ${entry.userId === myId ? 'bg-stone-700' : ''}`}>
-                  <td className="py-2 pr-2 font-semibold text-gold-300">{entry.rank}</td>
+                  <td className="py-2 pr-2 pl-3 font-semibold text-gold-300">{entry.rank}</td>
                   <td className="py-2 pr-2">
                     {/* Un bouton, pas un lien : il change d'écran sans changer l'adresse de la page. */}
                     <button type="button" onClick={() => openPlayer(entry.userId)} className="flex items-center gap-2 text-left hover:text-gold-300 hover:underline">
@@ -246,9 +246,9 @@ export function Leaderboard() {
                       </span>
                     </button>
                   </td>
-                  <td className="py-2 pr-2 text-right font-semibold">{format(entry.value)}</td>
+                  <td className="py-2 pr-3 text-right font-semibold sm:pr-2">{format(entry.value)}</td>
                   <td className="hidden py-2 pr-2 text-right sm:table-cell">{entry.games}</td>
-                  <td className="hidden py-2 text-right sm:table-cell">{entry.level}</td>
+                  <td className="hidden py-2 pr-3 text-right sm:table-cell">{entry.level}</td>
                 </tr>
               ))}
             </tbody>
