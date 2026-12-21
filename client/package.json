@@ -8,6 +8,7 @@
     "build": "tsc && vite build"
   },
   "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
     "@fontsource/jacquard-12": "^5.3.1",
     "@fontsource/pixelify-sans": "^5.3.1",
     "phaser": "3.90.0",
