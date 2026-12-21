@@ -89,6 +89,7 @@ Desert boss music: "Fantasy Music - The Eternal Sands" by HitCtrl, https://openg
 | --- | --- |
 | Pixelify Sans (via @fontsource) | SIL Open Font License 1.1 |
 | Jacquard 12 (via @fontsource) | SIL Open Font License 1.1 |
+| Atkinson Hyperlegible (via @fontsource), used for digits only | SIL Open Font License 1.1 |
 
 ## Security check / Vérification
 
