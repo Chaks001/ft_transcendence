@@ -5,9 +5,12 @@
 @import '@fontsource/jacquard-12/400.css';
 
 /* Chiffres lisibles : dans nos polices pixel, le 2 et le 8 (ou le 1 et le 7) se confondent.
-   Cette police ne contient que les chiffres 0 à 9 (unicode-range). Placée en tête des listes
-   de polices, elle dessine tous les chiffres du site en Atkinson Hyperlegible (une police
-   conçue pour être lisible) et laisse les lettres en pixel art. */
+   Ces deux polices ne contiennent que les chiffres 0 à 9 (unicode-range). Placées en tête des
+   listes de polices, elles dessinent tous les chiffres du site en Atkinson Hyperlegible (une
+   police conçue pour être lisible) et laissent les lettres en pixel art.
+   size-adjust règle la taille des chiffres pour qu'elle aille avec les lettres autour :
+   - texte normal (Pixelify Sans) : ses chiffres font 0,65 de la taille, ceux d'Atkinson 0,68 → 95 % ;
+   - titres (Jacquard 12) : ses lettres sont petites, son 8 fait 0,52 de la taille → 77 %. */
 @font-face {
   font-family: 'Chiffres lisibles';
   font-style: normal;
@@ -15,12 +18,23 @@
   font-display: swap;
   src: url('@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2');
   unicode-range: U+0030-0039;
+  size-adjust: 95%;
+}
+
+@font-face {
+  font-family: 'Chiffres titres';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+  size-adjust: 77%;
 }
 
 /* Palette et typographie : donjon de pierre, or, parchemin. Tout en pixel art. */
 @theme {
   --font-sans: 'Chiffres lisibles', 'Pixelify Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Chiffres lisibles', 'Jacquard 12', 'Pixelify Sans', serif;
+  --font-display: 'Chiffres titres', 'Jacquard 12', 'Pixelify Sans', serif;
 
   --color-ink: #120e16;
   --color-stone-950: #15121b;
