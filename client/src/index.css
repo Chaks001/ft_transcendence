@@ -54,6 +54,9 @@
   --color-emerald-600: #2e8a52;
 }
 
+/* Téléphone couché : large mais très bas. `short:…` range alors le jeu en deux colonnes. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 500px));
+
 /* Panneau de pierre : bordure en marches de pixels (sans arrondi), liseré doré. */
 @utility panel {
   background: linear-gradient(180deg, var(--color-stone-800), var(--color-stone-900));
