@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { Game, makePath } = require('../server/dist/game/game');
 const { Run, majority, parried } = require('../server/dist/game/run');
 const { QuestionDeck, QUESTION_BANK } = require('../server/dist/game/questions');
-const { seededRandom } = require('../server/dist/game/random');
+const { pick, seededRandom } = require('../server/dist/game/random');
 const shared = require('../shared/dist');
 
 const tests = [];
@@ -159,10 +159,7 @@ test('aventure : toujours juste → victoire', () => {
   while (!game.result) {
     advance(game, clock, () => run.phase === 'question' || run.phase === 'angel' || game.result);
     if (game.result) break;
-    if (run.phase === 'angel') {
-      game.angelVote('a', 'heart', clock.now);
-      game.angelVote('b', 'heart', clock.now);
-    } else {
+    if (run.phase !== 'angel') {
       questions++;
       const answer = correctOf(run);
       game.vote('a', answer, clock.now);
@@ -176,7 +173,7 @@ test('aventure : toujours juste → victoire', () => {
   const monsterHearts = run.path.filter((s) => s.kind === 'monster').map((s) => shared.MONSTER_HEARTS[s.rank] * s.count);
   const expected = monsterHearts.reduce((n, h) => n + Math.ceil(h / 2), 0);
   assert.equal(questions, expected, 'deux cœurs de monstre par bonne réponse unanime');
-  assert.equal(run.hearts, 6, "5 cœurs + le cœur bonus de l'ange");
+  assert.equal(run.hearts, run.maxHearts, 'aucun cœur perdu');
   const a = game.result.players.find((p) => p.id === 'a');
   assert.equal(a.correct, questions);
   const totalHearts = monsterHearts.reduce((n, h) => n + h, 0);
@@ -237,28 +234,62 @@ test('la question se termine plus tôt quand tous les joueurs présents ont vot�
   assert.ok(clock.now - start <= shared.ALL_VOTED_MS + 100, 'le joueur coupé ne bloque pas la question');
 });
 
-test("l'ange : soin complet choisi par la majorité", () => {
+/** Partie à trois arrivée devant l'ange, 2 cœurs perdus et le pouvoir de a utilisé, dont le dé tombera sur `face` (1 à 4). */
+function angelGame(face) {
   const clock = { now: 0 };
-  const game = new Game(settings(), [player('a'), player('b'), player('c')], 0, seededRandom(10));
+  const game = new Game(settings(), [player('a'), player('b', 0, 'wizard'), player('c', 0, 'huntress')], 0, seededRandom(10));
   const [run] = game.runs;
-  // On arrive jusqu'à l'ange en répondant faux à la première question, puis juste.
   let first = true;
-  while (run.phase !== 'angel') {
-    advance(game, clock, () => run.phase === 'question' || run.phase === 'angel');
-    if (run.phase === 'angel') break;
+  const nearAngel = () => run.path[run.step].kind === 'angel';
+  while (!nearAngel()) {
+    advance(game, clock, () => run.phase === 'question' || nearAngel());
+    if (nearAngel()) break;
     const answer = first ? wrongOf(run) : correctOf(run);
     first = false;
     for (const id of ['a', 'b', 'c']) game.vote(id, answer, clock.now);
     advance(game, clock, () => run.phase === 'reveal');
   }
   assert.equal(run.hearts, 3, 'tout le monde faux : 2 cœurs perdus');
-  game.angelVote('a', 'heal', clock.now);
-  game.angelVote('b', 'heal', clock.now);
-  game.angelVote('c', 'heart', clock.now);
+  run.players.get('a').powerUsed = true;
+  // Dé truqué : le tirage tombe au milieu de la face voulue.
+  run.random = () => (face - 0.5) / 4;
+  advance(game, clock, () => run.phase === 'angel');
+  assert.deepEqual([run.hearts, run.players.get('a').powerUsed], [3, true], "le cadeau n'agit pas avant la fin du tirage");
+  const start = clock.now;
   advance(game, clock, () => run.phase === 'angelReveal');
-  assert.equal(run.hearts, 5);
-  assert.equal(run.maxHearts, 5);
-  assert.equal(game.viewFor('a', clock.now).teams[0].angelGift, 'heal');
+  assert.ok(clock.now - start <= shared.ANGEL_MS + 100, 'le tirage se fait sans attendre les joueurs');
+  return { game, run, clock, gift: game.viewFor('a', clock.now).teams[0].angelGift };
+}
+
+test("le dé de l'ange : un cadeau par face", () => {
+  const seen = [1, 2, 3, 4].map((face) => {
+    const { run, gift } = angelGame(face);
+    return { gift, hearts: run.hearts, maxHearts: run.maxHearts, used: run.players.get('a').powerUsed };
+  });
+  assert.deepEqual(seen, [
+    { gift: 'nothing', hearts: 3, maxHearts: 5, used: true },
+    { gift: 'heart', hearts: 4, maxHearts: 6, used: true },
+    { gift: 'heal', hearts: 5, maxHearts: 5, used: true },
+    { gift: 'powers', hearts: 3, maxHearts: 5, used: false },
+  ]);
+});
+
+test("le dé de l'ange : un pouvoir rendu peut resservir, une seule fois", () => {
+  const { game, run, clock } = angelGame(4);
+  advance(game, clock, () => run.phase === 'question');
+  assert.equal(game.power('a', clock.now), null);
+  assert.ok(game.power('a', clock.now), 'de nouveau utilisé');
+});
+
+test("le dé de l'ange : les 4 faces sortent aussi souvent", () => {
+  const random = seededRandom(1);
+  const counts = {};
+  for (let i = 0; i < 4000; i++) {
+    const gift = pick(shared.ANGEL_DIE, random);
+    counts[gift] = (counts[gift] ?? 0) + 1;
+  }
+  assert.equal(Object.keys(counts).length, 4);
+  for (const [gift, n] of Object.entries(counts)) assert.ok(n > 900 && n < 1100, `${gift} : ${n} fois sur 4000`);
 });
 
 test("course : les deux groupes ont les mêmes questions ; le premier à finir gagne", () => {
@@ -277,8 +308,7 @@ test("course : les deux groupes ont les mêmes questions ; le premier à finir g
   while (!game.result) {
     advance(game, clock, () => lions.phase === 'question' || lions.phase === 'angel' || game.result);
     if (game.result) break;
-    if (lions.phase === 'angel') game.angelVote('a', 'heal', clock.now);
-    else game.vote('a', correctOf(lions), clock.now);
+    if (lions.phase === 'question') game.vote('a', correctOf(lions), clock.now);
     advance(game, clock, () => lions.phase !== 'question' && lions.phase !== 'angel');
   }
   // Les Lions battent l'Archimage avant que les Dragons ne tombent : ils gagnent la course.
@@ -296,8 +326,7 @@ test('course : si les rivaux tombent, la victoire ne parle pas de l’Archimage'
   while (!game.result) {
     advance(game, clock, () => dragons.phase === 'question' || dragons.phase === 'angel' || game.result);
     if (game.result) break;
-    if (dragons.phase === 'angel') game.angelVote('b', 'heal', clock.now);
-    else game.vote('b', wrongOf(dragons), clock.now);
+    if (dragons.phase === 'question') game.vote('b', wrongOf(dragons), clock.now);
     advance(game, clock, () => dragons.phase !== 'question' && dragons.phase !== 'angel');
   }
   assert.equal(game.result.winner, 0);

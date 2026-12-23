@@ -54,7 +54,7 @@ export type Ack = (reply: Reply) => void;
  * - walk : le groupe marche vers la rencontre suivante ;
  * - question : chacun vote en secret ;
  * - reveal : votes dévoilés, coup porté ;
- * - angel / angelReveal : choix du cadeau de l'ange, puis cadeau reçu ;
+ * - angel / angelReveal : l'ange tire son cadeau au sort, puis cadeau reçu ;
  * - won / lost : boss final vaincu, ou plus de cœurs.
  */
 export type Phase = 'walk' | 'question' | 'reveal' | 'angel' | 'angelReveal' | 'won' | 'lost';
@@ -116,10 +116,10 @@ export interface TeamPlayerView {
   name: string;
   hero: HeroId;
   connected: boolean;
-  /** A voté pour la question ou l'ange en cours (on ne dit pas quoi avant la révélation). */
+  /** A voté pour la question en cours (on ne dit pas quoi avant la révélation). */
   voted: boolean;
   xp: number;
-  /** A déjà lancé le pouvoir de son héros (une fois par partie). */
+  /** A déjà lancé le pouvoir de son héros (une fois par partie, sauf si le dé de l'ange le lui rend). */
   powerUsed: boolean;
 }
 
@@ -151,8 +151,7 @@ export interface TeamView {
   monster: MonsterView | null;
   question: QuestionView | null;
   reveal: RevealView | null;
-  /** Votes pour l'ange, dévoilés avec le cadeau. */
-  angelVotes: Record<string, AngelGift | null> | null;
+  /** Cadeau tiré par l'ange, connu dès le début du tirage : la lumière du client doit s'arrêter dessus. */
   angelGift: AngelGift | null;
   correctAnswers: number;
 }
@@ -160,7 +159,7 @@ export interface TeamView {
 /** L'état de la partie vu par un joueur, envoyé à chaque changement. */
 export interface GameView {
   mode: Mode;
-  you: { id: string; vote: number | null; angelVote: AngelGift | null };
+  you: { id: string; vote: number | null };
   /** Le groupe du joueur d'abord, puis le groupe adverse en mode course. */
   teams: TeamView[];
 }
@@ -209,7 +208,6 @@ export interface ClientToServerEvents {
   'lobby:leave': () => void;
   /** Vote pour une réponse (0 à 3), modifiable jusqu'à la fin du temps. */
   'game:vote': (choice: number, ack: Ack) => void;
-  'game:angelVote': (gift: AngelGift, ack: Ack) => void;
   /** Lance le pouvoir de son héros (une fois par partie, pendant une question). */
   'game:power': (ack: Ack) => void;
   /** Message privé à un ami (compte connecté). */

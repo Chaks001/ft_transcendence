@@ -8,9 +8,9 @@ export const WALK_MS = 3_000;
 export const QUESTION_MS = 20_000;
 /** Votes dévoilés, bonne réponse, coup porté. */
 export const REVEAL_MS = 4_500;
-/** Temps pour choisir le cadeau de l'ange, puis pour le recevoir. */
-export const ANGEL_MS = 15_000;
-export const ANGEL_REVEAL_MS = 3_000;
+/** L'ange tire son cadeau (la lumière passe d'une option à l'autre), puis on le reçoit. */
+export const ANGEL_MS = 3_000;
+export const ANGEL_REVEAL_MS = 4_000;
 /** Victoire ou défaite affichée dans le couloir avant l'écran de fin. */
 export const END_MS = 4_000;
 /** Quand tout le monde a voté, la question se termine après ce court délai. */
@@ -44,6 +44,7 @@ export const HERO_NAMES: Record<HeroId, string> = {
 
 /**
  * Pouvoir de chaque héros : une seule fois par partie, pendant une question (avant le dévoilement).
+ * Le dé de l'ange peut rendre les pouvoirs déjà utilisés.
  * `used` : l'effet, montré à tout le groupe quand le pouvoir est lancé.
  */
 export const HERO_POWERS: Record<HeroId, { name: string; description: string; used: string }> = {
@@ -191,10 +192,14 @@ export const DAMAGE = { normal: 1, unanimous: 2, boss: 2 };
 
 // ---------- Ange ----------
 
-export type AngelGift = 'heart' | 'heal';
+export type AngelGift = 'nothing' | 'heart' | 'heal' | 'powers';
+/** Le dé à 4 faces de l'ange, qui se lance tout seul : ANGEL_DIE[0] est le cadeau de la face 1, etc. */
+export const ANGEL_DIE: readonly AngelGift[] = ['nothing', 'heart', 'heal', 'powers'];
 export const ANGEL_GIFTS: Record<AngelGift, { name: string; description: string }> = {
+  nothing: { name: 'Rien du tout', description: "Pas de chance : l'ange repart sans rien donner" },
   heart: { name: 'Cœur bonus', description: '+1 cœur maximum, et un cœur rendu' },
   heal: { name: 'Soin complet', description: 'Tous les cœurs perdus sont rendus' },
+  powers: { name: 'Pouvoirs retrouvés', description: 'Les pouvoirs déjà utilisés peuvent resservir' },
 };
 
 // ---------- Expérience ----------

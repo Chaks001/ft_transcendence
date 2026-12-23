@@ -98,6 +98,11 @@ export function playAngel() {
   playTones([[784, 0.18], [988, 0.18], [1175, 0.18], [1568, 0.5]], 'sine', 0.07);
 }
 
+/** Tirage de l'ange : un petit choc à chaque pas de la lumière. */
+export function playLightStep() {
+  playNoise(0.12, 0.05, { type: 'bandpass', frequency: 1800, Q: 3 });
+}
+
 /** Tic-tac des dernières secondes. */
 export function playTick(urgent: boolean) {
   playTones([[urgent ? 1200 : 900, 0.05]], 'square', urgent ? 0.04 : 0.02);

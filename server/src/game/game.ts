@@ -6,7 +6,6 @@ import {
   PACK_CHANCE,
   TEAM_NAMES,
   monsterInfo,
-  type AngelGift,
   type GameLength,
   type GameResult,
   type GameView,
@@ -95,11 +94,6 @@ export class Game {
     return run ? run.power(playerId, now) : "Vous n'êtes pas dans cette partie.";
   }
 
-  angelVote(playerId: string, gift: AngelGift, now: number): string | null {
-    const run = this.runOf(playerId);
-    return run ? run.angelVote(playerId, gift, now) : "Vous n'êtes pas dans cette partie.";
-  }
-
   setConnected(playerId: string, connected: boolean, now: number) {
     this.runOf(playerId)?.setConnected(playerId, connected, now);
   }
@@ -167,7 +161,7 @@ export class Game {
     const player = own.players.get(playerId)!;
     return {
       mode: this.settings.mode,
-      you: { id: playerId, vote: player.vote, angelVote: player.angelVote },
+      you: { id: playerId, vote: player.vote },
       teams: [own, ...this.runs.filter((run) => run !== own)].map((run) => run.view(now, run === own)),
     };
   }

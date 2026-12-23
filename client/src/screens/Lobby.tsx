@@ -89,7 +89,7 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
         <div>
           <h3 className="text-xl font-semibold text-gold-400">Votre héros</h3>
           <p className="text-sm text-parchment/70">
-            Chaque héros a un pouvoir, à lancer une fois par partie pendant une question.{' '}
+            Chaque héros a un pouvoir, à lancer une fois par partie pendant une question. Un ange peut vous le rendre.{' '}
             {!lobby.solo && 'Un héros pris par un membre de votre groupe est grisé.'}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
