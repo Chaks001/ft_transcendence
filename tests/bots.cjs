@@ -2,7 +2,7 @@
 // Usage : node tests/bots.cjs <CODE> [nombre=2] [groupe=0|1]
 // Ils rejoignent le salon, puis votent au hasard après quelques secondes de « réflexion ».
 
-const { ANGEL_GIFTS, HEROES } = require('../shared/dist');
+const { HEROES } = require('../shared/dist');
 const { connect, wait } = require('./helpers.cjs');
 
 const NAMES = ['Gauvain', 'Yvain', 'Mordred', 'Bohort', 'Tristan', 'Iseult', 'Viviane', 'Morgane'];
@@ -22,13 +22,9 @@ async function bot(code, index, team) {
     const mine = game.teams[0];
     if (mine.beat === lastBeat) return;
     lastBeat = mine.beat;
-    if (mine.phase !== 'question' && mine.phase !== 'angel') return;
+    if (mine.phase !== 'question') return;
     await wait(2000 + Math.random() * 5000);
-    if (mine.phase === 'question') player.socket.emit('game:vote', Math.floor(Math.random() * mine.question.choices.length), () => {});
-    else {
-      const gifts = Object.keys(ANGEL_GIFTS);
-      player.socket.emit('game:angelVote', gifts[Math.floor(Math.random() * gifts.length)], () => {});
-    }
+    player.socket.emit('game:vote', Math.floor(Math.random() * mine.question.choices.length), () => {});
   });
   player.socket.on('lobby:state', (lobby) => {
     if (!lobby) process.exit(0);

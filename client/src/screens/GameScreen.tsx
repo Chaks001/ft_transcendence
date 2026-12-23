@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
+  ANGEL_DIE,
   ANGEL_GIFTS,
   BIOME_NAMES,
   CATEGORIES,
   DIFFICULTIES,
   HERO_POWERS,
-  type AngelGift,
   type BiomeId,
+  type AngelGift,
   type GameView,
   type PathStep,
   type TeamPlayerView,
@@ -16,7 +17,7 @@ import {
 import { socket } from '../net/socket';
 import { useSolo, useStore } from '../net/store';
 import { useRequest } from '../net/useRequest';
-import { playSample, playTick } from '../sound';
+import { playLightStep, playSample, playTick } from '../sound';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
 import Hearts from '../ui/Hearts';
@@ -29,15 +30,15 @@ const GameCanvas = lazy(() => import('../game/GameCanvas'));
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
-/** Temps restant de l'étape en cours, recalculé plusieurs fois par seconde tant que `active`. */
-function useRemainingMs(team: TeamView, active: boolean): number {
+/** Temps restant de l'étape en cours, recalculé toutes les `everyMs` tant que `active`. */
+function useRemainingMs(team: TeamView, active: boolean, everyMs = 100): number {
   const receivedAt = useStore((s) => s.gameReceivedAt);
   const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
     if (!active) return;
-    const timer = setInterval(() => setNow(performance.now()), 100);
+    const timer = setInterval(() => setNow(performance.now()), everyMs);
     return () => clearInterval(timer);
-  }, [active]);
+  }, [active, everyMs]);
   return Math.max(0, team.phaseRemainingMs - (now - receivedAt));
 }
 
@@ -276,7 +277,7 @@ function PhaseBanner({ team }: { team: TeamView }) {
   else if (team.phase === 'lost') {
     text = solo ? 'Le donjon l’emporte…' : 'Le groupe est tombé…';
     tone = 'text-blood-400';
-  } else if (team.phase === 'angelReveal' && team.angelGift) text = ANGEL_GIFTS[team.angelGift].name + ' !';
+  } else if (team.phase === 'angelReveal' && team.angelGift) text = team.angelGift === 'nothing' ? 'Rien du tout…' : `${ANGEL_GIFTS[team.angelGift].name} !`;
   if (!text) return null;
   return (
     <div key={team.beat} className="pointer-events-none absolute inset-x-0 top-[12%] flex justify-center [animation:pop-in_0.35s_ease-out]">
@@ -298,7 +299,7 @@ function ActionPanel({ team, game }: { team: TeamView; game: GameView }) {
   // Un hook s'appelle toujours avant les `return` anticipés (règle des hooks).
   const solo = useSolo();
   if ((team.phase === 'question' || team.phase === 'reveal') && team.question) return <QuestionPanel team={team} game={game} />;
-  if (team.phase === 'angel' || team.phase === 'angelReveal') return <AngelPanel team={team} game={game} />;
+  if (team.phase === 'angel' || team.phase === 'angelReveal') return <AngelPanel team={team} />;
   let text = solo ? 'Vous avancez dans le couloir…' : 'Le groupe avance dans le couloir…';
   if (team.phase === 'walk') {
     const step = team.path[team.step];
@@ -317,7 +318,7 @@ function ActionPanel({ team, game }: { team: TeamView; game: GameView }) {
 }
 
 function Timer({ team }: { team: TeamView }) {
-  const active = team.phase === 'question' || team.phase === 'angel';
+  const active = team.phase === 'question';
   const remaining = useRemainingMs(team, active);
   const seconds = Math.ceil(remaining / 1000);
   const lastTick = useRef(0);
@@ -431,7 +432,7 @@ function PowerBadge({ text }: { text: string }) {
   return <span className="border-2 border-ink bg-gold-500/30 px-2 py-0.5 font-semibold text-gold-300">{text}</span>;
 }
 
-/** Le pouvoir de son héros : une fois par partie, pendant une question. */
+/** Le pouvoir de son héros : une fois par partie (sauf si l'ange le rend), pendant une question. */
 function PowerButton({ team, game }: { team: TeamView; game: GameView }) {
   const { send, error } = useRequest();
   const connected = useStore((s) => s.connected);
@@ -483,50 +484,50 @@ function VoteStatus({ team, reveal }: { team: TeamView; reveal: boolean }) {
   );
 }
 
-function AngelPanel({ team, game }: { team: TeamView; game: GameView }) {
-  const revealing = team.phase === 'angelReveal';
-  const myVote = game.you.angelVote;
-  const { send, error } = useRequest();
-  const solo = useSolo();
+/** La lumière fait ce nombre de tours complets avant d'aller s'arrêter sur le cadeau. */
+const LIGHT_LAPS = 3;
+/** Elle s'arrête un peu avant la fin du tirage, pour laisser voir où elle est tombée (ms). */
+const LIGHT_REST_MS = 350;
 
-  async function vote(gift: AngelGift) {
-    if (revealing || gift === myVote) return;
-    playSample('select', 0.4);
-    await send((ack) => socket.emit('game:angelVote', gift, ack));
-  }
+/** Option éclairée pendant le tirage : la lumière part de la première et ralentit jusqu'au cadeau. */
+function litOption(gift: AngelGift, elapsedMs: number, durationMs: number): number {
+  const progress = Math.min(1, Math.max(0, elapsedMs / (durationMs - LIGHT_REST_MS)));
+  // Nombre total de pas, calculé pour que le dernier tombe pile sur le cadeau.
+  const steps = LIGHT_LAPS * ANGEL_DIE.length + ANGEL_DIE.indexOf(gift);
+  // 1 - (1 - x)² : rapide au début, lent à la fin.
+  return Math.floor((1 - (1 - progress) ** 2) * steps) % ANGEL_DIE.length;
+}
 
+/** L'ange tire son cadeau tout seul : la lumière passe d'une option à l'autre et s'arrête sur la bonne. */
+function AngelPanel({ team }: { team: TeamView }) {
+  const drawing = team.phase === 'angel';
+  const remaining = useRemainingMs(team, drawing, 40);
+  const gift = team.angelGift ?? 'nothing';
+  const lit = drawing ? litOption(gift, team.phaseDurationMs - remaining, team.phaseDurationMs) : ANGEL_DIE.indexOf(gift);
+  // Un petit choc à chaque pas de la lumière.
+  useEffect(() => {
+    if (drawing) playLightStep();
+  }, [lit, drawing]);
   return (
-    <div className="panel flex flex-col gap-3 p-4">
-      <h3 className="title-gothic text-4xl">Un ange vous offre son aide</h3>
-      <p className="text-parchment/80">
-        {solo ? "Choisissez son cadeau. Sans réponse, l'ange décide pour vous." : "Choisissez ensemble son cadeau. En cas d'égalité, l'ange décide."}
-      </p>
-      {!revealing && <Timer team={team} />}
-      <div className="grid gap-3 sm:grid-cols-2">
-        {(Object.keys(ANGEL_GIFTS) as AngelGift[]).map((gift) => {
-          const chosen = revealing ? team.angelGift === gift : myVote === gift;
-          const voters = revealing && team.angelVotes ? team.players.filter((p) => team.angelVotes![p.id] === gift) : [];
+    <div className="panel flex flex-col items-center justify-center gap-5 p-4">
+      <h3 className="title-gothic text-center text-4xl">Un ange tire votre cadeau au sort</h3>
+      <ul className="grid w-full max-w-3xl grid-cols-2 gap-3">
+        {ANGEL_DIE.map((option, i) => {
+          let look = 'bg-stone-700';
+          if (i === lit) look = drawing ? 'bg-gold-400 text-ink' : 'bg-gold-400 text-ink ring-4 ring-gold-300';
+          else if (!drawing) look = 'bg-stone-800 opacity-50';
           return (
-            <button
-              key={gift}
-              type="button"
-              disabled={revealing}
-              onClick={() => void vote(gift)}
-              aria-pressed={chosen}
-              className={`flex items-center gap-4 border-[3px] border-ink p-4 text-left shadow-[0_4px_0_var(--color-ink)] ${chosen ? 'bg-gold-400 text-ink' : 'bg-stone-700 hover:bg-stone-600'} ${revealing && !chosen ? 'opacity-50' : ''}`}
-            >
-              <span className="text-4xl">{gift === 'heart' ? '❤' : '✚'}</span>
-              <span className="flex-1">
-                <span className="block text-xl font-semibold">{ANGEL_GIFTS[gift].name}</span>
-                <span className="text-sm">{ANGEL_GIFTS[gift].description}</span>
-              </span>
-              {voters.length > 0 && <VoterIcons voters={voters} />}
-            </button>
+            <li key={option} className={`flex min-h-20 flex-col items-center justify-center border-[3px] border-ink px-3 py-2 text-center ${look}`}>
+              <span className="text-lg leading-tight font-semibold sm:text-xl">{ANGEL_GIFTS[option].name}</span>
+              <span className="text-sm">{ANGEL_GIFTS[option].description}</span>
+            </li>
           );
         })}
-      </div>
-      <VoteStatus team={team} reveal={revealing} />
-      <ErrorMessage error={error} />
+      </ul>
+      {/* Lu par les lecteurs d'écran quand la lumière s'arrête. */}
+      <p role="status" className="sr-only">
+        {drawing ? '' : `${ANGEL_GIFTS[gift].name}. ${ANGEL_GIFTS[gift].description}.`}
+      </p>
     </div>
   );
 }

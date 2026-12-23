@@ -10,7 +10,7 @@ A cooperative, real-time multiplayer quiz in medieval pixel art. A party of 1 to
 - Three game lengths: **short** (5 fights in the castle), **medium** (10: forest, then castle), **challenge** (20: forest, desert, castle).
 - Each region ends with a boss (Le Bocal, a swamp creature, and the fire worm), and the castle with Archimède, then Xavier Niel in challenge mode. Small monsters come in groups of 2 or 3 more and more often.
 - Small monsters have 1 heart each, bosses 3, final bosses 5. The party starts with 5 hearts.
-- In each region, an angel offers a gift, chosen by vote: **+1 max heart** or **full heal**.
+- In each region, an angel draws one of four outcomes at random: **nothing**, **+1 max heart**, **full heal**, or **every used power is restored**.
 - Experience points: right answers, being right against the majority, defeated monsters, victory.
 
 Two modes:

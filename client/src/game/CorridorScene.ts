@@ -334,7 +334,7 @@ export class CorridorScene extends Phaser.Scene {
 
   /** Bulle au-dessus de chaque héros pendant un vote : « … » en réflexion, « ✔ » une fois le vote envoyé. */
   private updateBubbles(view: TeamView) {
-    const voting = view.phase === 'question' || view.phase === 'angel';
+    const voting = view.phase === 'question';
     for (const hero of this.heroes.values()) {
       hero.bubble.setVisible(voting);
       const text = hero.player.voted ? '✔' : '…';
@@ -368,7 +368,7 @@ export class CorridorScene extends Phaser.Scene {
         break;
       case 'angelReveal':
         if (first) this.placeEncounter(view);
-        this.playAngelGift();
+        this.playAngelGift(view.angelGift !== 'nothing');
         break;
       case 'won':
         if (first) this.placeEncounter(view);
@@ -517,7 +517,8 @@ export class CorridorScene extends Phaser.Scene {
     const sprite = this.add.sprite(x, y, 'angel').setScale(5).setFlipX(true).setDepth(FLOOR_Y + 1).play('angel-idle');
     this.tweens.add({ targets: [sprite, glow], y: y - 12, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     this.tweens.add({ targets: glow, alpha: 0.55, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-    this.angel = { sprite, glow, rays, restX: x };
+    // Sa place est toujours ANGEL_X : `x` est plus à droite quand il arrive pendant la marche.
+    this.angel = { sprite, glow, rays, restX: ANGEL_X };
   }
 
   private removeAngel() {
@@ -674,11 +675,12 @@ export class CorridorScene extends Phaser.Scene {
     this.time.delayedCall(600, () => burst.destroy());
   }
 
-  private playAngelGift() {
+  /** L'ange repart. `lucky` : il a donné un cadeau (sinon ni étincelles ni musique). */
+  private playAngelGift(lucky: boolean) {
     const angel = this.angel;
-    if (this.primary) playAngel();
+    if (this.primary) (lucky ? playAngel : playBadAnswer)();
     // Pluie d'étincelles dorées sur les héros.
-    for (const hero of this.heroes.values()) {
+    for (const hero of lucky ? this.heroes.values() : []) {
       const sparkles = this.add.particles(hero.sprite.x, hero.sprite.headY - 30, 'pixel', {
         lifespan: 1100,
         speedY: { min: 30, max: 90 },
@@ -695,7 +697,7 @@ export class CorridorScene extends Phaser.Scene {
       this.time.delayedCall(2600, () => sparkles.destroy());
     }
     if (angel) {
-      this.tweens.add({ targets: angel.glow, scale: 4, alpha: 1, duration: 500, yoyo: true });
+      if (lucky) this.tweens.add({ targets: angel.glow, scale: 4, alpha: 1, duration: 500, yoyo: true });
       this.time.delayedCall(1600, () => {
         if (this.angel !== angel) return;
         this.tweens.killTweensOf([angel.sprite, angel.glow]);

@@ -3,6 +3,7 @@
 
 import {
   ALL_VOTED_MS,
+  ANGEL_DIE,
   ANGEL_MS,
   ANGEL_REVEAL_MS,
   DAMAGE,
@@ -30,7 +31,7 @@ import {
   type Victory,
 } from '@quiz/shared';
 import type { Question, QuestionDeck } from './questions';
-import { shuffle, type Random } from './random';
+import { pick, shuffle, type Random } from './random';
 
 interface RunPlayer {
   id: string;
@@ -41,7 +42,6 @@ interface RunPlayer {
   correct: number;
   answered: number;
   vote: number | null;
-  angelVote: AngelGift | null;
   /** A déjà lancé le pouvoir de son héros. */
   powerUsed: boolean;
 }
@@ -104,7 +104,6 @@ export class Run {
   private shield = false;
   private arrow = false;
   private reveal: RevealView | null = null;
-  private angelVotes: Record<string, AngelGift | null> | null = null;
   private angelGift: AngelGift | null = null;
   correctAnswers = 0;
   /** Vrai une fois la victoire ou la défaite affichée : la partie de ce groupe est finie. */
@@ -121,7 +120,7 @@ export class Run {
     private readonly random: Random = Math.random,
   ) {
     for (const p of players)
-      this.players.set(p.id, { ...p, xp: 0, correct: 0, answered: 0, vote: null, angelVote: null, powerUsed: false });
+      this.players.set(p.id, { ...p, xp: 0, correct: 0, answered: 0, vote: null, powerUsed: false });
     this.phaseStart = this.phaseEnd = now;
     this.enterStep(now);
   }
@@ -180,16 +179,6 @@ export class Run {
     return null;
   }
 
-  angelVote(playerId: string, gift: AngelGift, now: number): string | null {
-    const player = this.players.get(playerId);
-    if (!player) return "Vous n'êtes pas dans ce groupe.";
-    if (this.phase !== 'angel') return "L'ange est déjà reparti.";
-    player.angelVote = gift;
-    this.changed = true;
-    this.endEarlyIfAllVoted(now);
-    return null;
-  }
-
   setConnected(playerId: string, connected: boolean, now: number) {
     const player = this.players.get(playerId);
     if (!player) return;
@@ -218,10 +207,9 @@ export class Run {
     else this.setPhase('lost', now);
   }
 
-  /** A voté pendant le vote en cours (question ou ange). */
+  /** A voté pour la question en cours. */
   private hasVoted(p: RunPlayer): boolean {
-    if (this.phase === 'question') return p.vote !== null;
-    return this.phase === 'angel' && p.angelVote !== null;
+    return this.phase === 'question' && p.vote !== null;
   }
 
   private endEarlyIfAllVoted(now: number) {
@@ -256,9 +244,8 @@ export class Run {
     switch (this.phase) {
       case 'walk':
         if (this.path[this.step].kind === 'angel') {
-          for (const p of this.players.values()) p.angelVote = null;
-          this.angelVotes = null;
-          this.angelGift = null;
+          // Une chance sur quatre pour chaque cadeau. Tiré maintenant, il n'agit qu'à la fin de l'animation.
+          this.angelGift = pick(ANGEL_DIE, this.random);
           this.setPhase('angel', at);
         } else this.askQuestion(at);
         break;
@@ -272,7 +259,7 @@ export class Run {
         else this.nextStep(at);
         break;
       case 'angel':
-        this.resolveAngel(at);
+        this.receiveAngelGift(at);
         break;
       case 'angelReveal':
         this.nextStep(at);
@@ -368,16 +355,22 @@ export class Run {
     this.setPhase('reveal', now);
   }
 
-  private resolveAngel(now: number) {
-    const players = [...this.players.values()];
-    // Égalité ou aucun vote : l'ange choisit le soin s'il manque des cœurs, sinon le cœur bonus.
-    const gift = majority(players.map((p) => p.angelVote)) ?? (this.hearts < this.maxHearts ? 'heal' : 'heart');
-    if (gift === 'heart') {
-      this.maxHearts++;
-      this.hearts++;
-    } else this.hearts = this.maxHearts;
-    this.angelGift = gift;
-    this.angelVotes = Object.fromEntries(players.map((p) => [p.id, p.angelVote]));
+  /** Fin du tirage de l'ange : son cadeau agit. */
+  private receiveAngelGift(now: number) {
+    switch (this.angelGift) {
+      case 'nothing':
+        break;
+      case 'heart':
+        this.maxHearts++;
+        this.hearts++;
+        break;
+      case 'heal':
+        this.hearts = this.maxHearts;
+        break;
+      case 'powers':
+        for (const p of this.players.values()) p.powerUsed = false;
+        break;
+    }
     this.setPhase('angelReveal', now);
   }
 
@@ -430,8 +423,7 @@ export class Run {
             }
           : null,
       reveal: reveal && this.phase === 'reveal' ? (own ? reveal : { ...reveal, correct: -1, teamAnswer: null, votes: {} }) : null,
-      angelVotes: own && this.phase === 'angelReveal' ? this.angelVotes : null,
-      angelGift: this.phase === 'angelReveal' ? this.angelGift : null,
+      angelGift: this.phase === 'angel' || this.phase === 'angelReveal' ? this.angelGift : null,
       correctAnswers: this.correctAnswers,
     };
   }

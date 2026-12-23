@@ -12,7 +12,6 @@ import {
   NAME_PATTERN,
   NAME_RULE,
   RECONNECT_GRACE_MS,
-  type AngelGift,
   type GameResult,
   type HeroId,
   type LobbyPlayer,
@@ -264,10 +263,6 @@ export class LobbiesService {
 
   vote(session: Session, choice: number) {
     this.play(session, (game, now) => game.vote(session.playerId, choice, now));
-  }
-
-  angelVote(session: Session, gift: AngelGift) {
-    this.play(session, (game, now) => game.angelVote(session.playerId, gift, now));
   }
 
   power(session: Session) {

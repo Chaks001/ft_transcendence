@@ -3,7 +3,7 @@
 // d'où les types `unknown`) et les transmet au service des salons.
 
 import { OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway } from '@nestjs/websockets';
-import { ANGEL_GIFTS, type AngelGift, type ClientToServerEvents, type HeroId, type LobbySettings, type Reply } from '@quiz/shared';
+import { type ClientToServerEvents, type HeroId, type LobbySettings, type Reply } from '@quiz/shared';
 import { AccountsService } from '../accounts/accounts.service';
 import { readCookie, SESSION_COOKIE } from '../accounts/cookies';
 import { ChatService } from '../chat/chat.service';
@@ -121,14 +121,6 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   @On('game:vote')
   vote({ data }: GameSocket, choice: unknown) {
     return reply(() => this.lobbies.vote(data.session, asInteger(choice)));
-  }
-
-  @On('game:angelVote')
-  angelVote({ data }: GameSocket, gift: unknown) {
-    return reply(() => {
-      if (typeof gift !== 'string' || !Object.hasOwn(ANGEL_GIFTS, gift)) throw new GameError('Choix invalide.');
-      this.lobbies.angelVote(data.session, gift as AngelGift);
-    });
   }
 
   @On('game:power')
