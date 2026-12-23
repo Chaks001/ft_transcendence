@@ -12,6 +12,7 @@ import ResultDialog from './screens/ResultDialog';
 import { isMusicOff, isMuted, setMusicOff, setMuted } from './sound';
 import Avatar from './ui/Avatar';
 import Button from './ui/Button';
+import LegalLinks from './ui/LegalLinks';
 
 export default function App() {
   const lobby = useStore((s) => s.lobby);
@@ -43,6 +44,7 @@ export default function App() {
         {screen}
         {/* Pas de chat pendant une partie : le vote doit rester secret. Les messages reçus attendent, avec leur badge. */}
         {me && !playing && <ChatDock />}
+        {!playing && <LegalLinks newTab={!!lobby} />}
       </div>
       {showResult && <ResultDialog result={result} />}
       {kicked && (

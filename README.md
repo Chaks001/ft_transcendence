@@ -18,6 +18,8 @@ Two modes:
 - **Adventure** (`coop`): one party against the dungeon, solo or with friends.
 - **Race** (`race`): two parties of real players, same path and same questions. The first to defeat the final boss wins.
 
+The [Privacy Policy](client/src/screens/Legal.tsx) and Terms of Service are linked in the footer of every page outside a running game (`/privacy` and `/terms`).
+
 ## Instructions
 
 ### With Docker (as in the evaluation)
