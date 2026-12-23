@@ -27,6 +27,7 @@ import {
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
+import { LegalLink } from '../ui/LegalLinks';
 import Sprite from '../ui/Sprite';
 import Friends from './Friends';
 import Player from './Player';
@@ -164,6 +165,10 @@ function Signup() {
         <Button type="submit" disabled={pending}>
           Créer mon compte
         </Button>
+        {/* Nouvel onglet : le formulaire déjà rempli n'est pas perdu. */}
+        <p className="text-sm text-parchment/85">
+          En créant un compte, vous acceptez les <LegalLink to="/terms" newTab />. Vos données sont décrites dans la <LegalLink to="/privacy" newTab />.
+        </p>
       </form>
       <ErrorMessage error={error} />
       <FortyTwoButton />
