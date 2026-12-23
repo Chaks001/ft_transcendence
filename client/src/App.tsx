@@ -32,10 +32,11 @@ export default function App() {
 
   // En partie, la page fait exactement la hauteur de la fenêtre : tout est visible sans faire défiler.
   // min-h : sur un écran vraiment trop petit, on accepte de faire défiler plutôt que de tout écraser.
-  const layout = playing ? 'h-dvh min-h-[640px] gap-3 pt-2 pb-4' : 'min-h-screen gap-6 py-4';
+  const layout = playing ? 'h-dvh min-h-[640px] gap-3 pt-2 pb-4 short:min-h-0 short:gap-2.5 short:pt-1 short:pb-3' : 'min-h-screen gap-6 py-4';
 
   return (
-    <main className={`dungeon-bg flex flex-col items-center px-4 text-parchment sm:px-8 ${layout}`}>
+    // overflow-x-clip : le bord transparent des images des héros dépasse des petits écrans et élargissait la page.
+    <main className={`dungeon-bg flex flex-col items-center overflow-x-clip px-4 text-parchment sm:px-8 ${layout}`}>
       {/* Sous une fenêtre, le reste de la page ne répond plus (ni à la souris, ni au clavier). */}
       <div className="contents" inert={kicked || showResult}>
         {/* Le titre ramène à l'accueil depuis les pages du compte ; dans un salon ou en partie, il reste du texte (on en sort avec « Quitter »). */}
@@ -147,7 +148,7 @@ function Header({
   return (
     <header className="flex w-full max-w-6xl shrink-0 flex-wrap items-center justify-between gap-3">
       {/* Sur l'accueil, le grand titre suffit. */}
-      <h1 className={`title-gothic ${compact ? 'text-2xl' : 'text-4xl'} ${showTitle ? '' : 'invisible'}`}>
+      <h1 className={`title-gothic ${compact ? 'text-2xl max-sm:sr-only' : 'text-4xl'} ${showTitle ? '' : 'invisible'}`}>
         {titleLinksHome ? (
           // Un vrai bouton : utilisable au clavier (Tab, puis Entrée), annoncé par les lecteurs d'écran.
           <button type="button" onClick={() => openAccountPage(null)} title="Retour à l’accueil" className="cursor-pointer hover:text-parchment focus:outline-none focus-visible:ring-4 focus-visible:ring-gold-300">
@@ -189,7 +190,7 @@ function Header({
         <span className="flex items-center gap-2 border-2 border-ink bg-stone-900 px-2 py-1">
           <span className={`inline-block h-2.5 w-2.5 ${connected ? 'bg-emerald-400' : 'bg-blood-400'}`} />
           {connected ? 'En ligne' : 'Hors ligne'}
-          {ping !== null && <span className="text-parchment/60">{ping} ms</span>}
+          {ping !== null && <span className={`text-parchment/60 ${compact ? 'max-sm:hidden' : ''}`}>{ping} ms</span>}
         </span>
       </div>
     </header>
