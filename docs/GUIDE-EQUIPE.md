@@ -125,7 +125,7 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 | Design system (mineur) | Boutons, panneaux, couleurs communes | Documenter les composants |
 | Autres navigateurs (mineur) | — | Tester Firefox et Safari |
 
-Obligatoire aussi : pages Privacy Policy et Terms of Service, README en anglais complet (rôles, modules), HTTPS (déjà fait).
+Obligatoire aussi : pages Privacy Policy et Terms of Service (faites : `client/src/screens/Legal.tsx`, à mettre à jour si on garde de nouvelles données), README en anglais complet (rôles, modules), HTTPS (déjà fait).
 
 ## Idées pour la suite
 

@@ -11,7 +11,8 @@
 // - chaque question est un peu plus facile ou plus dure que la moyenne (± écart, pareil pour tout le groupe),
 //   ce qui fait que les joueurs se trompent un peu ensemble, comme en vrai ;
 // - une mauvaise réponse est prise au hasard parmi les autres choix (3, ou 1 pour un Vrai/Faux) ;
-// - devant l'ange, personne ne vote : l'ange soigne s'il manque des cœurs, sinon donne un cœur bonus.
+// - l'ange lance son dé à 4 faces (rien, cœur bonus, soin complet, pouvoirs retrouvés) ;
+// - personne n'utilise de pouvoir : la face « pouvoirs » ne change donc rien ici.
 
 const { makePath } = require('../server/dist/game/game');
 const { Run } = require('../server/dist/game/run');
@@ -65,7 +66,7 @@ function play({ length, players, accuracy, spread, answerMs, random }) {
   const deck = new QuestionDeck(shared.CATEGORIES.map((c) => c.id), 'normal', random);
   const ids = Array.from({ length: players }, (_, i) => `j${i}`);
   let now = 0;
-  const run = new Run(0, ids.map((id) => ({ id, name: id, hero: 'knight', connected: true })), path, deck, now);
+  const run = new Run(0, ids.map((id) => ({ id, name: id, hero: 'knight', connected: true })), path, deck, now, random);
   let questions = 0;
   let hits = 0;
 
