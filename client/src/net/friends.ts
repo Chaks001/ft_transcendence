@@ -67,6 +67,9 @@ export const acceptRequest = (userId: number) => act(`/api/friends/${userId}/acc
 /** Retire un ami, refuse sa demande ou annule la nôtre. */
 export const removeFriend = (userId: number) => act(`/api/friends/${userId}`, 'DELETE');
 export const blockPlayer = (userId: number) => act(`/api/friends/${userId}/block`, 'POST');
+/** Question posée avant de bloquer (chat et profil : le même texte). */
+export const blockQuestion = (username: string) =>
+  `Bloquer ${username} ? Vous ne serez plus amis, et il ne pourra plus vous écrire ni vous redemander.`;
 export const unblockPlayer = (userId: number) => act(`/api/friends/${userId}/block`, 'DELETE');
 
 async function act(path: string, method: string, body?: object): Promise<string | null> {

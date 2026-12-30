@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { FriendsList, PlayerReply, PublicUser, Relation } from '@quiz/shared';
 import { openAccountPage } from '../net/account';
 import { openChat } from '../net/chat';
-import { acceptRequest, blockPlayer, fetchPlayer, removeFriend, sendRequest, unblockPlayer, useFriends } from '../net/friends';
+import { acceptRequest, blockPlayer, blockQuestion, fetchPlayer, removeFriend, sendRequest, unblockPlayer, useFriends } from '../net/friends';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
@@ -178,7 +178,7 @@ function FriendActions({ user, relation }: { user: PublicUser; relation: Relatio
       {canBlock &&
         (blocking ? (
           <div className="flex flex-col gap-2 border-[3px] border-ink bg-stone-950 p-3">
-            <p>Bloquer {user.username} ? Vous ne serez plus amis, et il ne pourra plus vous écrire ni vous redemander.</p>
+            <p>{blockQuestion(user.username)}</p>
             <div className="grid grid-cols-2 gap-2">
               <Button
                 variant="danger"

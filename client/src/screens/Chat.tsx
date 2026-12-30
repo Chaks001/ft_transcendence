@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Keyb
 import { MESSAGE_MAX_LENGTH, type ChatMessage, type Friend } from '@quiz/shared';
 import { openAccountPage, openPlayer, useAccount } from '../net/account';
 import { backToList, closeChat, inviteFriend, loadOlder, markRead, notifyTyping, openChat, sendMessage, useChat } from '../net/chat';
-import { blockPlayer, useFriends } from '../net/friends';
+import { blockPlayer, blockQuestion, useFriends } from '../net/friends';
 import { request, socket } from '../net/socket';
 import { useStore } from '../net/store';
 import Avatar from '../ui/Avatar';
@@ -246,7 +246,7 @@ function ConversationView({ friend }: { friend: Friend }) {
         </span>
         {confirmBlock && (
           <p className="w-full text-sm">
-            Bloquer {friend.username} ? Vous ne serez plus amis, et il ne pourra plus vous écrire ni vous redemander.
+            {blockQuestion(friend.username)}
           </p>
         )}
       </header>
