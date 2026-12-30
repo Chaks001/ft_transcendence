@@ -9,8 +9,9 @@ export default function GameCanvas({ team, primary }: { team: number; primary: b
   useEffect(() => {
     let game: Phaser.Game | null = null;
     let cancelled = false;
-    // Phaser écrit les noms avec la police du jeu : on attend qu'elle soit chargée.
-    void document.fonts.load('16px "Pixelify Sans"').finally(() => {
+    // Phaser écrit les noms avec la police du jeu : on attend qu'elle soit chargée. Si elle ne se charge pas, le jeu démarre
+    // quand même, avec une autre police (avant : « finally » laissait l'échec sans traitement, erreur dans la console).
+    void document.fonts.load('16px "Pixelify Sans"').catch(() => []).then(() => {
       if (cancelled || !parent.current) return;
       game = new Phaser.Game({
         type: Phaser.AUTO,
