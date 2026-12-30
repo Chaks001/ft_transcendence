@@ -139,6 +139,9 @@ function ConversationView({ friend }: { friend: Friend }) {
   const scroller = useRef<HTMLDivElement>(null);
   /** Hauteur du contenu avant le chargement de messages plus anciens (pour ne pas faire sauter l'affichage). */
   const heightBefore = useRef<number | null>(null);
+  /** Un envoi attend la réponse du serveur. Un ref, et pas `pending` : deux Entrée très rapprochées
+      arrivent avant que React ait affiché le bouton grisé. */
+  const sending = useRef(false);
 
   const messages = conversation?.messages ?? [];
   const unreadFromFriend = messages.some((m) => m.from === friend.id && m.readAt === null);
@@ -175,20 +178,27 @@ function ConversationView({ friend }: { friend: Friend }) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (sending.current) return;
+    sending.current = true;
     const content = text;
     void run(async () => {
-      const problem = await sendMessage(friend.id, content);
-      if (!problem) setText('');
-      return problem;
+      try {
+        const problem = await sendMessage(friend.id, content);
+        if (!problem) setText('');
+        return problem;
+      } finally {
+        sending.current = false;
+      }
     });
   }
 
-  /** Entrée envoie, Maj + Entrée passe à la ligne. */
+  /** Entrée envoie, Maj + Entrée passe à la ligne. Comme le bouton Envoyer : rien si le message est vide. */
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      event.currentTarget.form?.requestSubmit();
-    }
+    // isComposing : l'Entrée qui valide un caractère (clavier chinois, japonais…) n'envoie pas le message.
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    // requestSubmit() envoie le formulaire même si le bouton Envoyer est grisé : on vérifie nous-mêmes.
+    if (text.trim()) event.currentTarget.form?.requestSubmit();
   }
 
   // Le dernier de mes messages lu par l'ami porte la mention « Vu ».
