@@ -53,6 +53,27 @@ test('connexion : trop d’échecs pour un email ou une adresse → refus pendan
   assert.equal(limit.blocked('c@ex.com', 'ip4'), false);
 });
 
+test('connexion : des essais envoyés tous en même temps sont comptés dès leur début', () => {
+  const clock = { now: 0 };
+  const limit = new LoginLimit(() => clock.now);
+  // 30 essais commencés avant qu'aucun n'ait fini (le hachage prend environ 200 ms) : seuls les 5 premiers passent.
+  const started = Array.from({ length: 30 }, () => limit.begin('d@ex.com', 'ip5'));
+  assert.equal(started.filter(Boolean).length, MAX_FAILURES_PER_EMAIL);
+  // Une connexion réussie efface les essais de l'email ; une panne retire l'essai compté.
+  clock.now += LOGIN_WINDOW_MS + 1;
+  const ok = limit.begin('e@ex.com', 'ip6');
+  ok.succeeded();
+  for (let i = 0; i < MAX_FAILURES_PER_EMAIL - 1; i++) limit.begin('e@ex.com', 'ip6');
+  assert.notEqual(limit.begin('e@ex.com', 'ip6'), null, 'le succès a bien effacé l’essai compté');
+  const broken = limit.begin('f@ex.com', 'ip7');
+  broken.cancel();
+  for (let i = 0; i < MAX_FAILURES_PER_EMAIL - 1; i++) limit.begin('f@ex.com', 'ip7');
+  assert.notEqual(limit.begin('f@ex.com', 'ip7'), null, 'la panne n’a pas compté');
+  // Les succès ne remplissent pas le compteur de l'adresse.
+  for (let i = 0; i < MAX_FAILURES_PER_IP * 2; i++) limit.begin(`g${i}@ex.com`, 'ip8').succeeded();
+  assert.equal(limit.blocked('h@ex.com', 'ip8'), false);
+});
+
 test('mot de passe : un « é » composé autrement reste le même', async () => {
   const hash = await hashPassword('café-café');
   assert.equal(await verifyPassword('café-café', hash), true);

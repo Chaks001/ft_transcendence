@@ -17,6 +17,28 @@ export class LoginLimit {
     this.byIp = new FailureLimit(MAX_FAILURES_PER_IP, LOGIN_WINDOW_MS, now);
   }
 
+  /**
+   * Début d'un essai de connexion : null s'il y a déjà trop d'échecs récents (on refuse sans même vérifier).
+   * Sinon l'essai est compté tout de suite comme un échec, AVANT le hachage (environ 200 ms) : des essais envoyés
+   * tous en même temps sont ainsi bloqués dès le 6e. Avant, chacun voyait « pas encore d'échec » et 30 essais
+   * simultanés passaient tous. Une connexion réussie, ou une panne du serveur, retire ensuite l'essai compté.
+   */
+  begin(email: string, ip: string): { succeeded: () => void; cancel: () => void } | null {
+    if (this.blocked(email, ip)) return null;
+    const atEmail = this.byEmail.failed(email);
+    const atIp = this.byIp.failed(ip);
+    return {
+      succeeded: () => {
+        this.byEmail.forget(email);
+        this.byIp.remove(ip, atIp);
+      },
+      cancel: () => {
+        this.byEmail.remove(email, atEmail);
+        this.byIp.remove(ip, atIp);
+      },
+    };
+  }
+
   /** Vrai si cet email ou cette adresse a déjà trop d'échecs récents : on refuse sans même vérifier. */
   blocked(email: string, ip: string): boolean {
     return this.byEmail.blocked(email) || this.byIp.blocked(ip);

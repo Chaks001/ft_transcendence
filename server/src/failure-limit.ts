@@ -17,9 +17,20 @@ export class FailureLimit {
     return this.recent(key).length >= this.max;
   }
 
-  failed(key: string) {
+  /** Compte un échec. Renvoie son heure, pour pouvoir le retirer ensuite (`remove`). */
+  failed(key: string): number {
     if (this.failures.size >= SWEEP_SIZE) for (const k of [...this.failures.keys()]) this.recent(k);
-    this.failures.set(key, [...this.recent(key), this.now()]);
+    const time = this.now();
+    this.failures.set(key, [...this.recent(key), time]);
+    return time;
+  }
+
+  /** Retire un échec compté à l'avance qui n'en était finalement pas un. */
+  remove(key: string, time: number) {
+    const times = this.failures.get(key) ?? [];
+    const index = times.indexOf(time);
+    if (index >= 0) times.splice(index, 1);
+    if (times.length === 0) this.failures.delete(key);
   }
 
   forget(key: string) {

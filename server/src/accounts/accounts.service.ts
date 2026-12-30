@@ -115,13 +115,16 @@ export class AccountsService implements OnModuleInit {
     const password = field(body, 'password');
     // checkEmail : une adresse impossible (octet NUL compris, que PostgreSQL refuse) n'est même pas cherchée.
     if (checkEmail(email) || !password || password.length > 1024) throw new AccountError(WRONG_LOGIN);
-    if (this.loginLimit.blocked(email, ip)) throw new AccountError(TOO_MANY_LOGINS);
+    // L'essai est compté avant la vérification (voir LoginLimit.begin) : des essais simultanés ne passent pas tous.
+    const attempt = this.loginLimit.begin(email, ip);
+    if (!attempt) throw new AccountError(TOO_MANY_LOGINS);
     try {
       const user = await this.checkLogin(email, password);
-      this.loginLimit.succeeded(email);
+      attempt.succeeded();
       return user;
     } catch (e) {
-      if (e instanceof AccountError) this.loginLimit.failed(email, ip);
+      // Une panne (base indisponible) n'est pas un mauvais mot de passe : l'essai ne compte pas.
+      if (!(e instanceof AccountError)) attempt.cancel();
       throw e;
     }
   }
