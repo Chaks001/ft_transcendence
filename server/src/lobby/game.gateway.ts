@@ -9,13 +9,21 @@ import { AccountsService } from '../accounts/accounts.service';
 import { readCookie, SESSION_COOKIE } from '../accounts/cookies';
 import { ChatService } from '../chat/chat.service';
 import { isDbId } from '../db-id';
+import { FailureLimit } from '../failure-limit';
 import { FriendsError, FriendsService } from '../friends/friends.service';
 import { PresenceService } from '../friends/presence.service';
-import { GameError, LobbiesService } from './lobbies.service';
+import { GameError, LobbiesService, UNKNOWN_CODE } from './lobbies.service';
 import type { GameServer, GameSocket } from './lobby';
 
 /** Comme `@SubscribeMessage`, mais n'accepte que les événements déclarés dans le protocole partagé. */
 const On = (event: keyof ClientToServerEvents) => SubscribeMessage(event);
+
+/**
+ * Codes de salon inconnus essayés par une même adresse IP : au plus 10 par minute. Sans limite, un script
+ * essayait les 279 841 codes possibles en une quinzaine de secondes et entrait chez des inconnus.
+ */
+const MAX_WRONG_CODES = 10;
+const WRONG_CODE_WINDOW_MS = 60_000;
 
 /** Jeton de session : l'identifiant aléatoire (UUID, crypto.randomUUID) que génère et garde l'onglet du joueur. */
 const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -23,6 +31,8 @@ const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 // Ping rapproché : une coupure est détectée en 10 s au plus. Les messages des joueurs sont minuscules.
 @WebSocketGateway({ pingInterval: 5000, pingTimeout: 5000, maxHttpBufferSize: 10_000 })
 export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
+  private readonly wrongCodes = new FailureLimit(MAX_WRONG_CODES, WRONG_CODE_WINDOW_MS);
+
   constructor(
     private readonly lobbies: LobbiesService,
     private readonly accounts: AccountsService,
@@ -84,8 +94,12 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   }
 
   @On('lobby:join')
-  join({ data }: GameSocket, payload: { name: unknown; code: unknown }) {
-    return reply(() => this.lobbies.join(data.session, asString(payload?.name), asString(payload?.code)));
+  join(socket: GameSocket, payload: { name: unknown; code: unknown }) {
+    const ip = clientAddress(socket);
+    if (this.wrongCodes.blocked(ip)) return { ok: false, error: 'Trop de codes essayés. Réessayez dans une minute.' };
+    const answer = reply(() => this.lobbies.join(socket.data.session, asString(payload?.name), asString(payload?.code)));
+    if (!answer.ok && answer.error === UNKNOWN_CODE) this.wrongCodes.failed(ip);
+    return answer;
   }
 
   @On('lobby:setHero')
@@ -206,6 +220,12 @@ function reply(action: () => void): Reply {
     if (error instanceof GameError) return { ok: false, error: error.message };
     throw error;
   }
+}
+
+/** Adresse IP du joueur : derrière nginx, il la donne dans X-Real-IP (le port du serveur n'est pas ouvert dehors). */
+function clientAddress(socket: GameSocket): string {
+  const forwarded = socket.handshake.headers['x-real-ip'];
+  return (typeof forwarded === 'string' && forwarded) || socket.handshake.address;
 }
 
 function asString(value: unknown): string {

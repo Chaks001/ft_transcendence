@@ -41,6 +41,9 @@ function freeHero(lobby: Lobby, team: TeamId, player: LobbyPlayer | null): HeroI
 }
 
 /** Demande refusée : le message est affiché au joueur. */
+/** Refus d'un code de salon inconnu (la passerelle compte ces refus pour limiter les essais). */
+export const UNKNOWN_CODE = 'Aucun salon avec ce code.';
+
 export class GameError extends Error {}
 
 @Injectable()
@@ -139,7 +142,7 @@ export class LobbiesService {
 
   join(session: Session, name: string, code: string) {
     const lobby = this.lobbies.get(code.trim().toUpperCase());
-    if (!lobby || lobby.solo) throw new GameError('Aucun salon avec ce code.');
+    if (!lobby || lobby.solo) throw new GameError(UNKNOWN_CODE);
     if (lobby.game) throw new GameError('La partie a déjà commencé.');
     this.addPlayer(lobby, session, name);
   }
