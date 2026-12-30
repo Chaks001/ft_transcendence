@@ -30,7 +30,7 @@ export default function Home() {
     if (accountName) setTypedName(accountName);
   }, [accountName]);
   const [code, setCode] = useState('');
-  const { send, pending, error, setError } = useRequest();
+  const { send, pending, error, errorKey, setError } = useRequest();
   const disabled = !connected || pending;
   // NFC, comme le serveur : un « é » écrit en deux caractères (e + accent, copié depuis macOS) devient un seul.
   const name = typedName.trim().normalize('NFC');
@@ -127,7 +127,7 @@ export default function Home() {
           </div>
         </form>
 
-        <ErrorMessage error={error} />
+        <ErrorMessage key={errorKey} error={error} />
         {!connected && <p className="text-gold-300">Connexion au serveur…</p>}
       </div>
     </section>
