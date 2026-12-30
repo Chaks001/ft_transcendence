@@ -19,6 +19,7 @@ import { useSolo, useStore } from '../net/store';
 import { useRequest } from '../net/useRequest';
 import { playLightStep, playSample, playTick } from '../sound';
 import Button from '../ui/Button';
+import CanvasBoundary from '../ui/CanvasBoundary';
 import ErrorMessage from '../ui/ErrorMessage';
 import Hearts from '../ui/Hearts';
 import Sprite from '../ui/Sprite';
@@ -66,9 +67,11 @@ export default function GameScreen() {
         <div className="flex min-h-[160px] flex-1 justify-center [container-type:size] max-sm:min-h-[110px]">
           {/* Le plus grand rectangle 2:1 qui tient dans la place : largeur = min(toute la largeur, 2 × la hauteur). */}
           <div className="panel relative h-fit w-[min(100cqw,200cqh)] overflow-hidden">
-            <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
-              <GameCanvas team={mine.team} primary />
-            </Suspense>
+            <CanvasBoundary>
+              <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
+                <GameCanvas team={mine.team} primary />
+              </Suspense>
+            </CanvasBoundary>
             <PhaseBanner team={mine} />
             <Notices messages={notices} />
           </div>
@@ -573,9 +576,11 @@ function RivalPanel({ team }: { team: TeamView }) {
         </span>
       </div>
       <div className="border-[3px] border-ink">
-        <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
-          <GameCanvas team={team.team} primary={false} />
-        </Suspense>
+        <CanvasBoundary>
+          <Suspense fallback={<div className="aspect-[2/1] w-full bg-[#0c0a10]" />}>
+            <GameCanvas team={team.team} primary={false} />
+          </Suspense>
+        </CanvasBoundary>
       </div>
       <Hearts value={team.hearts} max={team.maxHearts} size={20} />
       <p className="text-sm text-parchment/70">
