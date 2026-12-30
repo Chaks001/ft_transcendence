@@ -1,10 +1,12 @@
 // Test de bout en bout par le réseau : salon, réglages, course à deux groupes, votes, reconnexion, fin de partie.
 // Lancement : serveur démarré, puis `npm run test:e2e` (autre adresse : variable SERVER_URL).
 
-const { check, connect, finish, until, wait } = require('./helpers.cjs');
+const { SERVER_URL, account, check, connect, finish, until, wait } = require('./helpers.cjs');
 
 async function main() {
-  const host = connect();
+  // L'hôte joue avec un compte : sa partie doit être enregistrée dans ses statistiques (les deux autres sont invités).
+  const arthur = await account('Arthur');
+  const host = connect(undefined, arthur.cookie);
   const guest = connect();
   const third = connect();
   check('connexion des trois joueurs', await until(() => host.id && guest.id && third.id));
@@ -82,6 +84,15 @@ async function main() {
   check('le joueur parti revient à l’accueil', third.lobby === null);
   check('retour au salon après la partie', await until(() => host.lobby.status === 'lobby'));
   check('on peut rejouer', (await host.ask('lobby:setSettings', { mode: 'coop', length: 'challenge', categories: ['morts'], difficulty: 'normal' })).ok);
+
+  // ---------- Statistiques du compte de l'hôte ----------
+  const stats = await arthur.api('/api/stats/me');
+  check('partie enregistrée pour le compte : 1 partie, 1 victoire', stats.ok && stats.stats.games === 1 && stats.stats.wins === 1);
+  const [last] = stats.ok ? stats.history : [];
+  check('historique : course gagnée, 1 vote', last && last.mode === 'race' && last.won && last.answered === 1);
+  check('historique : les invités y figurent par leur pseudo', last && last.teammates.includes('Lancelot') && last.opponents.includes('Guenièvre'));
+  const board = await (await fetch(`${SERVER_URL}/api/stats/leaderboard?by=wins`)).json();
+  check('classement : les invités n’y sont pas', board.ok && board.leaderboard.entries.length > 0 && !board.leaderboard.entries.some((e) => ['Lancelot', 'Guenièvre'].includes(e.username)));
 
   for (const p of [host, back, third]) p.socket.disconnect();
   finish();
