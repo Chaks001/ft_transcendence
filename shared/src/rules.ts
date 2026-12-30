@@ -32,6 +32,9 @@ export function isHero(value: unknown): value is HeroId {
   return typeof value === 'string' && (HEROES as readonly string[]).includes(value);
 }
 
+/** Nombre de mauvaises réponses que retire le Mage. */
+export const WIZARD_REMOVES = 2;
+
 /** Héros d'un compte qui n'en a pas choisi comme avatar : toujours le même pour un compte. */
 export const defaultHero = (userId: number): HeroId => HEROES[userId % HEROES.length];
 
@@ -50,8 +53,8 @@ export const HERO_NAMES: Record<HeroId, string> = {
 export const HERO_POWERS: Record<HeroId, { name: string; description: string; used: string }> = {
   wizard: {
     name: 'Dissipation',
-    description: 'Retire 2 mauvaises réponses. Impossible sur une question à deux choix.',
-    used: 'Deux mauvaises réponses retirées.',
+    description: `Retire ${WIZARD_REMOVES} mauvaises réponses. Impossible sur une question à deux choix.`,
+    used: `${WIZARD_REMOVES} mauvaises réponses retirées.`,
   },
   knight: {
     name: 'Bouclier',
@@ -69,8 +72,6 @@ export const HERO_POWERS: Record<HeroId, { name: string; description: string; us
     used: 'Nouvelle question !',
   },
 };
-/** Nombre de mauvaises réponses que retire le Mage. */
-export const WIZARD_REMOVES = 2;
 
 export type TeamId = 0 | 1;
 export const TEAM_NAMES: Record<TeamId, string> = { 0: 'Les Lions', 1: 'Les Dragons' };

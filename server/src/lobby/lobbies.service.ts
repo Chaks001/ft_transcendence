@@ -7,6 +7,7 @@ import {
   CODE_LENGTH,
   DIFFICULTIES,
   HEROES,
+  isHero,
   GAME_LENGTHS,
   MAX_TEAM_SIZE,
   NAME_PATTERN,
@@ -164,9 +165,9 @@ export class LobbiesService {
   }
 
   /** Un héros n'est pris qu'une fois par groupe : chacun a son pouvoir. Reprendre le sien ne change rien. */
-  setHero(session: Session, hero: HeroId) {
+  setHero(session: Session, hero: unknown) {
     const { lobby, player } = this.waitingPlayer(session);
-    if (!HEROES.includes(hero)) throw new GameError('Héros inconnu.');
+    if (!isHero(hero)) throw new GameError('Héros inconnu.');
     if (player.hero === hero) return;
     const owner = [...lobby.players.values()].find((p) => p !== player && p.team === player.team && p.hero === hero);
     if (owner) throw new GameError(`${owner.name} a déjà pris ce héros.`);

@@ -4,7 +4,7 @@
 
 import { Logger } from '@nestjs/common';
 import { OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway } from '@nestjs/websockets';
-import { type ClientToServerEvents, type HeroId, type LobbySettings, type Reply } from '@quiz/shared';
+import { type ClientToServerEvents, type LobbySettings, type Reply } from '@quiz/shared';
 import { AccountsService } from '../accounts/accounts.service';
 import { readCookie, SESSION_COOKIE } from '../accounts/cookies';
 import { ChatService } from '../chat/chat.service';
@@ -104,7 +104,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   @On('lobby:setHero')
   setHero({ data }: GameSocket, hero: unknown) {
-    return reply(() => this.lobbies.setHero(data.session, asString(hero) as HeroId));
+    return reply(() => this.lobbies.setHero(data.session, hero));
   }
 
   @On('lobby:setTeam')
