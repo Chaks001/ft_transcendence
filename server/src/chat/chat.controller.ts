@@ -5,12 +5,13 @@ import type { ChatHistoryReply } from '@quiz/shared';
 import type { Request } from 'express';
 import { AccountsService } from '../accounts/accounts.service';
 import { readCookie, SESSION_COOKIE } from '../accounts/cookies';
+import { isDbId } from '../db-id';
 import { ChatService } from './chat.service';
 
 /** Entier positif lu dans l'adresse, ou null. */
 function positive(value: unknown): number | null {
   const n = Number(value);
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
+  return isDbId(n) ? n : null;
 }
 
 @Controller('chat')

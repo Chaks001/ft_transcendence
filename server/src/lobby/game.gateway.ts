@@ -7,6 +7,7 @@ import { type ClientToServerEvents, type HeroId, type LobbySettings, type Reply 
 import { AccountsService } from '../accounts/accounts.service';
 import { readCookie, SESSION_COOKIE } from '../accounts/cookies';
 import { ChatService } from '../chat/chat.service';
+import { isDbId } from '../db-id';
 import { FriendsError, FriendsService } from '../friends/friends.service';
 import { PresenceService } from '../friends/presence.service';
 import { GameError, LobbiesService } from './lobbies.service';
@@ -132,7 +133,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   @On('chat:send')
   send(socket: GameSocket, payload: { to: unknown; text: unknown }) {
-    return replyAsync(async () => this.chat.send(this.account(socket), asInteger(payload?.to), asString(payload?.text)));
+    return replyAsync(async () => this.chat.send(this.account(socket), asId(payload?.to), asString(payload?.text)));
   }
 
   @On('chat:invite')
@@ -140,7 +141,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     return replyAsync(async () => {
       const from = this.account(socket);
       // Le code est lu avant l'envoi : une erreur (pas de salon, partie lancée) arrête tout.
-      await this.chat.invite(from, asInteger(payload?.to), this.lobbies.inviteCode(socket.data.session));
+      await this.chat.invite(from, asId(payload?.to), this.lobbies.inviteCode(socket.data.session));
     });
   }
 
@@ -194,4 +195,10 @@ function asString(value: unknown): string {
 function asInteger(value: unknown): number {
   if (!Number.isInteger(value)) throw new GameError('Valeur invalide.');
   return value as number;
+}
+
+/** Identifiant d'un compte : trop grand pour la base, il ferait échouer la requête au lieu d'un simple refus. */
+function asId(value: unknown): number {
+  if (!isDbId(value)) throw new GameError('Valeur invalide.');
+  return value;
 }

@@ -5,12 +5,13 @@ import type { FriendsReply, PlayerReply } from '@quiz/shared';
 import type { Request } from 'express';
 import { AccountsService } from '../accounts/accounts.service';
 import { readCookie, SESSION_COOKIE } from '../accounts/cookies';
+import { isDbId } from '../db-id';
 import { FriendsError, FriendsService } from './friends.service';
 
 /** Identifiant de compte lu dans l'adresse (`/api/friends/12`) : un entier positif, sinon un refus. */
 function idOf(param: string): number {
   const id = Number(param);
-  if (!Number.isSafeInteger(id) || id <= 0) throw new FriendsError('Joueur inconnu.');
+  if (!isDbId(id)) throw new FriendsError('Joueur inconnu.');
   return id;
 }
 
@@ -88,7 +89,7 @@ export class PlayersController {
   async profile(@Req() req: Request, @Param('id') id: string): Promise<PlayerReply> {
     const playerId = Number(id);
     const viewer = await this.accounts.userOfSession(readCookie(req, SESSION_COOKIE));
-    const profile = Number.isSafeInteger(playerId) && playerId > 0 ? await this.friends.profile(playerId, viewer?.id ?? null) : null;
+    const profile = isDbId(playerId) ? await this.friends.profile(playerId, viewer?.id ?? null) : null;
     return profile ? { ok: true, profile } : { ok: false, error: 'Ce joueur n’existe pas.' };
   }
 }
