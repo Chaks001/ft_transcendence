@@ -250,8 +250,11 @@ export class AccountsService implements OnModuleInit {
   async setHero(user: User, body: unknown): Promise<User> {
     const hero = field(body, 'hero');
     if (!isHero(hero)) throw new AccountError('Ce héros n’existe pas.');
-    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { avatarHero: hero, avatar: null } });
+    // Comme pour setAvatar : seulement si l'image n'a pas changé entre-temps (un envoi au même moment), sinon
+    // l'image envoyée resterait sur le disque sans que la base la connaisse.
+    const { count } = await this.prisma.user.updateMany({ where: { id: user.id, avatar: user.avatar }, data: { avatarHero: hero, avatar: null } });
+    if (count === 0) throw new AccountError('Votre avatar vient de changer. Réessayez.');
     await deleteAvatar(user.avatar);
-    return updated;
+    return this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
   }
 }
