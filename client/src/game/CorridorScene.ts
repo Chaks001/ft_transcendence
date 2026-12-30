@@ -463,6 +463,9 @@ export class CorridorScene extends Phaser.Scene {
     const restX = MONSTER_X[view.monster.rank];
     // Un groupe : autant de monstres que de cœurs restants (1 cœur chacun), en quinconce derrière le premier.
     const standing = view.monster.count > 1 ? view.monster.hearts : 1;
+    // Groupe déjà vaincu (page rechargée pendant le dévoilement) : rien à dessiner. Avant, le nom et les cœurs
+    // restaient seuls dans le coin en haut à gauche, faute de monstre à suivre.
+    if (standing === 0) return;
     const members = Array.from({ length: standing }, (_, i) => {
       const homeX = restX + i * PACK_SPACING;
       const y = FLOOR_Y - 2 - (i % 2) * 16;
