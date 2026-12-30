@@ -27,7 +27,7 @@ export default function Friends() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const name = username.trim();
+    const name = username.trim().normalize('NFC');
     act(async () => {
       if (!name) return 'Entrez le pseudo d’un joueur.';
       const problem = await sendRequest(name);

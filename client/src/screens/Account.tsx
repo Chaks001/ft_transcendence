@@ -132,7 +132,7 @@ function Signup() {
   const [confirm, setConfirm] = useState('');
   const { run, pending, error } = useAction();
   const cleanEmail = normalizeEmail(email);
-  const cleanName = username.trim();
+  const cleanName = username.trim().normalize('NFC'); // comme le serveur (lettres accentuées « décomposées »)
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -204,7 +204,7 @@ function Profile({ me }: { me: Me }) {
   const [username, setUsername] = useState(me.username);
   const [saved, setSaved] = useState(false);
   const { run, pending, error } = useAction();
-  const cleanName = username.trim();
+  const cleanName = username.trim().normalize('NFC'); // comme le serveur (lettres accentuées « décomposées »)
 
   function submitName(event: FormEvent) {
     event.preventDefault();

@@ -149,7 +149,8 @@ export class LobbiesService {
 
   private addPlayer(lobby: Lobby, session: Session, rawName: string) {
     if (session.lobby) throw new GameError('Vous êtes déjà dans un salon.');
-    const name = rawName.trim();
+    // NFC, comme les comptes : un « é » écrit en deux caractères (e + accent) devient un seul et passe la règle.
+    const name = rawName.trim().normalize('NFC');
     if (!NAME_PATTERN.test(name)) throw new GameError(NAME_RULE);
     // En course, le nouveau venu rejoint le groupe le moins nombreux.
     const team: TeamId = lobby.settings.mode === 'race' && teamSize(lobby, 1) < teamSize(lobby, 0) ? 1 : 0;

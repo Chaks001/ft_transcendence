@@ -32,7 +32,8 @@ export default function Home() {
   const [code, setCode] = useState('');
   const { send, pending, error, setError } = useRequest();
   const disabled = !connected || pending;
-  const name = typedName.trim();
+  // NFC, comme le serveur : un « é » écrit en deux caractères (e + accent, copié depuis macOS) devient un seul.
+  const name = typedName.trim().normalize('NFC');
 
   function enter(emit: (ack: Ack) => void) {
     if (!NAME_PATTERN.test(name)) return setError(NAME_RULE);
