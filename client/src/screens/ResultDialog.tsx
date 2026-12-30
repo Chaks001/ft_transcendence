@@ -27,6 +27,7 @@ function raceSentence(winner: Label, rival: Label | undefined, victory: Victory)
 /** Fin de partie : victoire ou défaite, puis l'expérience gagnée par chacun. */
 export default function ResultDialog({ result }: { result: GameResult }) {
   const playerId = useStore((s) => s.playerId);
+  const connected = useStore((s) => s.connected);
   const won = hasWon(result, playerId);
   const solo = useSolo();
   // On arrondit d'abord aux secondes : sinon 119,6 s donnait « 1 min 60 s ».
@@ -107,8 +108,10 @@ export default function ResultDialog({ result }: { result: GameResult }) {
           <Button autoFocus onClick={closeResult}>
             Retour au salon
           </Button>
+          {/* Hors connexion, la demande partirait plus tard, au retour de la connexion (comme « Quitter la partie ? »). */}
           <Button
             variant="secondary"
+            disabled={!connected}
             onClick={() => {
               closeResult();
               socket.emit('lobby:leave');

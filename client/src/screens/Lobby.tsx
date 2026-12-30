@@ -63,7 +63,8 @@ export default function Lobby({ lobby }: { lobby: LobbyState }) {
     <section className="panel flex w-full max-w-6xl flex-col gap-6 p-6 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         {lobby.solo ? <h2 className="title-gothic text-6xl">Aventure en solo</h2> : <CodeToShare code={lobby.code} />}
-        <Button variant="danger" onClick={() => socket.emit('lobby:leave')}>
+        {/* Hors connexion, Socket.IO garderait la demande et l'enverrait au retour : on sortirait du salon plus tard, sans comprendre. */}
+        <Button variant="danger" disabled={!connected} onClick={() => socket.emit('lobby:leave')}>
           Quitter
         </Button>
       </div>
