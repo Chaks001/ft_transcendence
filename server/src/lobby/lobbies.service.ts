@@ -272,7 +272,8 @@ export class LobbiesService {
   /** Action d'un joueur pendant la partie : refusée avec son message d'erreur, ou envoyée à tous aussitôt. */
   private play(session: Session, act: (game: Game, now: number) => string | null) {
     const game = session.lobby?.game;
-    if (!game) throw new GameError('La partie est terminée.');
+    // Pas de partie : soit le joueur n'est dans aucun salon, soit la partie n'a pas commencé ou vient de finir.
+    if (!game) throw new GameError(session.lobby ? 'Aucune partie en cours.' : 'Vous n’êtes dans aucun salon.');
     const error = act(game, Date.now());
     if (error) throw new GameError(error);
     this.sendGame(session.lobby!);

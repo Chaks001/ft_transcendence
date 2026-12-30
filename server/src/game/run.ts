@@ -201,7 +201,7 @@ export class Run {
     this.players.delete(playerId);
     this.left.push(player);
     this.changed = true;
-    if (this.players.size === 0 && !this.finished) this.setPhase('lost', now);
+    if (this.players.size === 0) this.setPhase('lost', now);
     else this.endEarlyIfAllVoted(now);
   }
 
