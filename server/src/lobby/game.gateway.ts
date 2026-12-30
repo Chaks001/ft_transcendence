@@ -16,8 +16,8 @@ import type { GameServer, GameSocket } from './lobby';
 /** Comme `@SubscribeMessage`, mais n'accepte que les événements déclarés dans le protocole partagé. */
 const On = (event: keyof ClientToServerEvents) => SubscribeMessage(event);
 
-/** Jeton de session : l'identifiant aléatoire (UUID) que génère et garde l'onglet du joueur. */
-const TOKEN_PATTERN = /^[0-9a-f-]{36}$/;
+/** Jeton de session : l'identifiant aléatoire (UUID, crypto.randomUUID) que génère et garde l'onglet du joueur. */
+const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // Ping rapproché : une coupure est détectée en 10 s au plus. Les messages des joueurs sont minuscules.
 @WebSocketGateway({ pingInterval: 5000, pingTimeout: 5000, maxHttpBufferSize: 10_000 })
