@@ -100,7 +100,14 @@ export class LobbiesService {
 
   private leaveLater(session: Session, delayMs: number) {
     clearTimeout(session.leaveTimer);
-    session.leaveTimer = setTimeout(() => this.leave(session), delayMs);
+    // Comme la boucle de jeu : une erreur dans un minuteur arrêterait tout le serveur, donc toutes les parties.
+    session.leaveTimer = setTimeout(() => {
+      try {
+        this.leave(session);
+      } catch (error) {
+        this.logger.error('Départ du joueur en échec', error instanceof Error ? error.stack : error);
+      }
+    }, delayMs);
   }
 
   // ---------- Salon ----------

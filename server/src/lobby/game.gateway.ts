@@ -2,6 +2,7 @@
 // Le gateway ne contient pas de logique de jeu. Il vérifie les messages reçus (un client peut envoyer n'importe quoi,
 // d'où les types `unknown`) et les transmet au service des salons.
 
+import { Logger } from '@nestjs/common';
 import { OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway } from '@nestjs/websockets';
 import { type ClientToServerEvents, type HeroId, type LobbySettings, type Reply } from '@quiz/shared';
 import { AccountsService } from '../accounts/accounts.service';
@@ -178,14 +179,21 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   }
 }
 
-/** Comme `reply`, pour une demande qui attend la base de données. Les refus du chat sont des `FriendsError`. */
+const logger = new Logger('Passerelle');
+
+/**
+ * Comme `reply`, pour une demande qui attend la base de données. Les refus du chat sont des `FriendsError`.
+ * Une autre erreur (base indisponible…) est notée dans les journaux, et le joueur reçoit tout de suite une
+ * réponse : sans elle, son navigateur attendait 5 s pour rien avant « Le serveur ne répond pas ».
+ */
 async function replyAsync(action: () => Promise<void>): Promise<Reply> {
   try {
     await action();
     return { ok: true };
   } catch (error) {
     if (error instanceof GameError || error instanceof FriendsError) return { ok: false, error: error.message };
-    throw error;
+    logger.error('Demande en échec', error instanceof Error ? error.stack : error);
+    return { ok: false, error: 'Le serveur a un problème. Réessayez dans un moment.' };
   }
 }
 
