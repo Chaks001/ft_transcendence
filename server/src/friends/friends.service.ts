@@ -1,7 +1,7 @@
 // Amis : demandes, acceptation, retrait, statut en ligne, et profil public des joueurs.
 
 import { Injectable } from '@nestjs/common';
-import { NAME_MAX_LENGTH, type FriendsList, type PlayerProfile, type PublicUser, type Relation } from '@quiz/shared';
+import { checkUsername, type FriendsList, type PlayerProfile, type PublicUser, type Relation } from '@quiz/shared';
 import { field } from '../accounts/accounts.service';
 import { avatarView } from '../accounts/avatars';
 import type { GameSocket } from '../lobby/lobby';
@@ -70,7 +70,8 @@ export class FriendsService {
   async request(userId: number, body: unknown) {
     const username = field(body, 'username').trim().normalize('NFC');
     if (!username) throw new FriendsError('Entrez le pseudo d’un joueur.');
-    const other = username.length > NAME_MAX_LENGTH ? null : await this.prisma.user.findUnique({ where: { usernameKey: username.toLowerCase() } });
+    // Un texte qui ne peut pas être un pseudo n'est pas cherché : aucun compte ne le porte (et l'octet NUL ferait échouer la requête).
+    const other = checkUsername(username) ? null : await this.prisma.user.findUnique({ where: { usernameKey: username.toLowerCase() } });
     if (!other) throw new FriendsError(`Aucun joueur ne s’appelle « ${username} ».`);
     if (other.id === userId) throw new FriendsError('C’est votre propre pseudo !');
     const block = await this.blockBetween(userId, other.id);

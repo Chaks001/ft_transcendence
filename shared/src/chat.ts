@@ -21,9 +21,15 @@ export interface ChatMessage {
 /** GET /api/chat/:friendId : une page de la conversation, dans l'ordre chronologique. */
 export type ChatHistoryReply = { ok: true; messages: ChatMessage[]; more: boolean } | { ok: false; error: string };
 
-/** Message nettoyé : espaces retirés au début et à la fin, retours à la ligne en trop réduits. */
+/**
+ * Message nettoyé : caractères de contrôle retirés (sauf tabulation et retour à la ligne ; PostgreSQL refuse
+ * l'octet NUL), espaces retirés au début et à la fin, retours à la ligne en trop réduits.
+ */
 export function cleanMessage(text: string): string {
-  return text.trim().replace(/\n{3,}/g, '\n\n');
+  return text
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
+    .trim()
+    .replace(/\n{3,}/g, '\n\n');
 }
 
 /** Message d'erreur à afficher, ou null si le texte (déjà nettoyé) est bon. */

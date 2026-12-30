@@ -6,6 +6,7 @@ const { hashPassword, verifyPassword } = require('../server/dist/accounts/passwo
 const { detectImageType, AVATAR_FILE_PATTERN } = require('../server/dist/accounts/avatars');
 const { readCookie } = require('../server/dist/accounts/cookies');
 const { field } = require('../server/dist/accounts/accounts.service');
+const { isDbId } = require('../server/dist/db-id');
 const shared = require('../shared/dist');
 
 const tests = [];
@@ -21,6 +22,15 @@ test('mot de passe : haché, salé, vérifié', async () => {
   assert.equal(await verifyPassword('motdepasse1', 'nimportequoi'), false);
 });
 
+test('entrées piégées : octet NUL et identifiants trop grands (sinon erreur 500 de PostgreSQL)', () => {
+  assert.equal(shared.cleanMessage(' a\u0000b\u0007c\td\r\ne '), 'abc\td\ne');
+  assert.equal(shared.cleanMessage('\u0000'), '');
+  assert.equal(shared.cleanMessage('un\n\n\n\ndeux'), 'un\n\ndeux');
+  assert.notEqual(shared.checkUsername('\u0000\u0000'), null);
+  for (const ok of [1, 42, 2_147_483_647]) assert.equal(isDbId(ok), true, String(ok));
+  for (const bad of [0, -1, 1.5, 2_147_483_648, 3e9, Number.NaN, '1', null, undefined]) assert.equal(isDbId(bad), false, String(bad));
+});
+
 test('mot de passe : un « é » composé autrement reste le même', async () => {
   const hash = await hashPassword('café-café');
   assert.equal(await verifyPassword('café-café', hash), true);
@@ -29,7 +39,8 @@ test('mot de passe : un « é » composé autrement reste le même', async () =>
 test('formulaires : email, pseudo, mot de passe', () => {
   assert.equal(shared.normalizeEmail('  Test@Ex.COM '), 'test@ex.com');
   assert.equal(shared.checkEmail('test@ex.com'), null);
-  for (const bad of ['', 'test', 'test@ex', '@ex.com', 'a b@ex.com', `${'a'.repeat(250)}@ex.com`]) assert.notEqual(shared.checkEmail(bad), null, bad);
+  for (const bad of ['', 'test', 'test@ex', '@ex.com', 'a b@ex.com', `${'a'.repeat(250)}@ex.com`, 'a\u0000@ex.com', 'a@ex\u0007.com']) assert.notEqual(shared.checkEmail(bad), null, JSON.stringify(bad));
+  assert.equal(shared.checkEmail('élodie@exemple.fr'), null, 'les lettres accentuées restent acceptées');
   assert.equal(shared.checkUsername('Perceval'), null);
   assert.equal(shared.checkUsername('Hélène-42'), null);
   for (const bad of ['a', 'x'.repeat(17), '<script>', 'a@b']) assert.notEqual(shared.checkUsername(bad), null, bad);
