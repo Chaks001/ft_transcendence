@@ -1,6 +1,10 @@
 **/node_modules
 **/dist
 .git
-.env
+# Fichiers de secrets (.env, .env.local…), où qu'ils soient ; .env.example ne contient rien de secret.
+**/.env*
+!.env.example
 server/src/generated
 server/data
+# Notes et rapports locaux : jamais utiles à une image.
+rapports
