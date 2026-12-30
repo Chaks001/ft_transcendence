@@ -7,6 +7,7 @@ const { detectImageType, AVATAR_FILE_PATTERN } = require('../server/dist/account
 const { readCookie } = require('../server/dist/accounts/cookies');
 const { field } = require('../server/dist/accounts/accounts.service');
 const { isDbId } = require('../server/dist/db-id');
+const { LoginLimit, LOGIN_WINDOW_MS, MAX_FAILURES_PER_EMAIL, MAX_FAILURES_PER_IP } = require('../server/dist/accounts/login-limit');
 const shared = require('../shared/dist');
 
 const tests = [];
@@ -29,6 +30,27 @@ test('entrées piégées : octet NUL et identifiants trop grands (sinon erreur 5
   assert.notEqual(shared.checkUsername('\u0000\u0000'), null);
   for (const ok of [1, 42, 2_147_483_647]) assert.equal(isDbId(ok), true, String(ok));
   for (const bad of [0, -1, 1.5, 2_147_483_648, 3e9, Number.NaN, '1', null, undefined]) assert.equal(isDbId(bad), false, String(bad));
+});
+
+test('connexion : trop d’échecs pour un email ou une adresse → refus pendant une minute', () => {
+  const clock = { now: 0 };
+  const limit = new LoginLimit(() => clock.now);
+  for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i++) {
+    assert.equal(limit.blocked('a@ex.com', 'ip1'), false, `essai ${i + 1}`);
+    limit.failed('a@ex.com', 'ip1');
+  }
+  assert.equal(limit.blocked('a@ex.com', 'ip2'), true, 'même email, autre adresse : bloqué');
+  assert.equal(limit.blocked('b@ex.com', 'ip1'), false, 'autre email, même adresse : pas encore');
+  clock.now += LOGIN_WINDOW_MS + 1;
+  assert.equal(limit.blocked('a@ex.com', 'ip1'), false, 'une minute plus tard : de nouveau permis');
+  // Beaucoup d'emails différents depuis la même adresse.
+  for (let i = 0; i < MAX_FAILURES_PER_IP; i++) limit.failed(`x${i}@ex.com`, 'ip3');
+  assert.equal(limit.blocked('neuf@ex.com', 'ip3'), true, 'adresse bloquée');
+  // Une connexion réussie efface les échecs de l'email.
+  limit.failed('c@ex.com', 'ip4');
+  limit.succeeded('c@ex.com');
+  for (let i = 0; i < MAX_FAILURES_PER_EMAIL - 1; i++) limit.failed('c@ex.com', 'ip4');
+  assert.equal(limit.blocked('c@ex.com', 'ip4'), false);
 });
 
 test('mot de passe : un « é » composé autrement reste le même', async () => {

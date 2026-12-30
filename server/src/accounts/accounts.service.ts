@@ -17,12 +17,14 @@ import { PrismaService } from '../prisma.service';
 import { avatarView, deleteAvatar, detectImageType, saveAvatar } from './avatars';
 import { SESSION_DAYS } from './cookies';
 import type { FortyTwoProfile } from './fortytwo';
+import { LoginLimit } from './login-limit';
 import { hashPassword, verifyPassword } from './password';
 
 /** Refus prévu, avec un message à montrer au joueur (le contrôleur le renvoie tel quel). */
 export class AccountError extends Error {}
 
 const WRONG_LOGIN = 'Email ou mot de passe incorrect.';
+const TOO_MANY_LOGINS = 'Trop d’essais de connexion. Réessayez dans une minute.';
 const EMAIL_TAKEN = 'Un compte existe déjà avec cet email.';
 const USERNAME_TAKEN = 'Ce pseudo est déjà pris.';
 
@@ -50,6 +52,9 @@ function isUniqueViolation(error: unknown): boolean {
 
 @Injectable()
 export class AccountsService {
+  /** Échecs de connexion récents, par email et par adresse IP. */
+  private readonly loginLimit = new LoginLimit();
+
   constructor(private readonly prisma: PrismaService) {}
 
   /** Ce que le client a le droit de savoir d'un compte (jamais l'empreinte du mot de passe). */
@@ -93,11 +98,24 @@ export class AccountsService {
     }
   }
 
-  async login(body: unknown): Promise<User> {
+  /** `ip` : adresse du visiteur, pour limiter les essais ratés (force brute). */
+  async login(body: unknown, ip: string): Promise<User> {
     const email = normalizeEmail(field(body, 'email'));
     const password = field(body, 'password');
     // checkEmail : une adresse impossible (octet NUL compris, que PostgreSQL refuse) n'est même pas cherchée.
     if (checkEmail(email) || !password || password.length > 1024) throw new AccountError(WRONG_LOGIN);
+    if (this.loginLimit.blocked(email, ip)) throw new AccountError(TOO_MANY_LOGINS);
+    try {
+      const user = await this.checkLogin(email, password);
+      this.loginLimit.succeeded(email);
+      return user;
+    } catch (e) {
+      if (e instanceof AccountError) this.loginLimit.failed(email, ip);
+      throw e;
+    }
+  }
+
+  private async checkLogin(email: string, password: string): Promise<User> {
 
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user?.passwordHash) {
