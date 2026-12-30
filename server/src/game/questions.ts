@@ -23,7 +23,7 @@ interface QuestionEntry {
   correct: string;
   /** 3 mauvaises réponses, ou 1 seule pour une question à deux choix (Vrai/Faux…). */
   wrong: string[];
-  /** Image facultative, rangée dans client/public/assets/quiz/ (exemple : « beurk/wombat.webp »). */
+  /** Image facultative, rangée dans client/public/assets/quiz/ (exemple : « beurk/wombat.jpg »). */
   image?: string;
 }
 

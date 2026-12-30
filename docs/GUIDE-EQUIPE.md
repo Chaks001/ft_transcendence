@@ -18,7 +18,7 @@ Pour essayer à plusieurs sans réunir l'équipe : créez un salon dans le navig
 
 | Je veux… | Fichier |
 | --- | --- |
-| Ajouter ou corriger des questions | `server/src/quiz/questions.json` |
+| Ajouter ou corriger des questions | `server/src/quiz/questions/<catégorie>.json` |
 | Changer les durées, les cœurs, l'XP, les noms | `shared/src/rules.ts` |
 | Changer les longueurs de partie, les régions, les boss, les groupes de monstres | `GAME_LENGTHS`, `MONSTERS`, `PACK_CHANCE` dans `shared/src/rules.ts` |
 | Changer les plans du décor d'une région (forêt, désert) | `BACKDROPS` dans `client/src/game/CorridorScene.ts` ; les images sont préparées par `tools/build_biomes.py` |
@@ -48,7 +48,7 @@ Les questions sont rangées par catégorie : un fichier par catégorie dans `ser
 
 - **Vrai ou faux** : une seule mauvaise réponse, `"correct": "Vrai", "wrong": ["Faux"]` (ou l'inverse). Les deux choix s'affichent toujours dans l'ordre Vrai, puis Faux.
 - **Mauvaises réponses** : du même style que la bonne. Dans « Beurk ! », elles doivent être aussi dégoûtantes ; dans « Morts absurdes », aussi absurdes. Sinon, on trouve la réponse par déduction. Et aucune ne doit être vraie aussi.
-- **Image** (facultatif) : `"image": "beurk/wombat.webp"`. Le fichier va dans `client/public/assets/quiz/`, et sa licence dans `CREDITS.md`.
+- **Image** (facultatif) : `"image": "beurk/wombat.jpg"`. Le fichier va dans `client/public/assets/quiz/`, et sa licence dans `CREDITS.md`.
 
 Le serveur vérifie les fichiers au démarrage : une faute (réponse en double, mauvais nombre de réponses…) s'affiche tout de suite avec le nom du fichier et le numéro de la question. `npm test` vérifie aussi que chaque catégorie a les 3 difficultés, qu'aucune question n'est en double et que chaque image existe.
 
@@ -112,7 +112,7 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 | --- | --- | --- |
 | Frameworks (majeur) | React + NestJS | — |
 | WebSockets (majeur) | Socket.IO, reconnexion | — |
-| Jeu complet (majeur) | Aventure et course, 3 longueurs, 3 régions | Images de la forêt et du désert, équilibrage |
+| Jeu complet (majeur) | Aventure et course, 3 longueurs, 3 régions | Équilibrage |
 | Joueurs à distance (majeur) | Salons avec code, reconnexion | — |
 | Plus de 2 joueurs (majeur) | 1 à 4 par groupe (un par héros), 2 groupes | — |
 | Gestion des utilisateurs (majeur) | Comptes (email ou 42), profil, pseudo, avatar (héros ou image envoyée), amis (demande à accepter), statut en ligne, profil public des joueurs | — |
@@ -121,7 +121,7 @@ Le compte est **facultatif** : un invité joue avec un simple pseudo. Un joueur 
 | ORM (mineur) | Prisma 7 : comptes, sessions, parties, succès, amitiés, messages, blocages | — |
 | Connexion OAuth 42 (mineur) | Bouton « Se connecter avec 42 » | — |
 | Statistiques (mineur) | Parties enregistrées, statistiques, historique, 8 succès, 3 classements | Plus de succès |
-| Gamification (mineur) | XP et niveau pendant la partie | XP gardée entre les parties, succès, classement |
+| Gamification (mineur) | XP et niveau pendant la partie, XP gardée entre les parties, succès, classements | — |
 | Design system (mineur) | Boutons, panneaux, couleurs communes | Documenter les composants |
 | Autres navigateurs (mineur) | — | Tester Firefox et Safari |
 
@@ -129,6 +129,4 @@ Obligatoire aussi : pages Privacy Policy et Terms of Service (faites : `client/s
 
 ## Idées pour la suite
 
-- Un pouvoir par héros, une fois par partie : le mage retire 2 mauvaises réponses, le chevalier bloque un coup, la chasseresse voit les votes des autres avant la fin.
 - Vote des catégories par tous les joueurs du salon.
-- Musique d'ambiance médiévale (chercher un pack CC0).
