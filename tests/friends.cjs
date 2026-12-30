@@ -71,6 +71,18 @@ async function main() {
   r = await alice.api('/api/friends', 'POST', { username: carol.username });
   check('Alice demande Carol, qui l’avait déjà demandée : amies tout de suite', r.ok && r.friends.friends.some((f) => f.id === carol.id));
 
+  // ---------- Demandes croisées au même moment : un seul lien, accepté ----------
+  // (avant : souvent deux demandes en attente, une dans chaque sens)
+  let crossedOk = true;
+  for (let round = 0; round < 4; round++) {
+    const [dave, erin] = await Promise.all([account('Dave'), account('Erin')]);
+    await Promise.all([dave.api('/api/friends', 'POST', { username: erin.username }), erin.api('/api/friends', 'POST', { username: dave.username })]);
+    const [d, e] = await Promise.all([dave.api('/api/friends'), erin.api('/api/friends')]);
+    const clean = (list, other) => list.friends.some((f) => f.id === other.id) && list.sent.length === 0 && list.received.length === 0;
+    if (!(d.ok && e.ok && clean(d.friends, erin) && clean(e.friends, dave))) crossedOk = false;
+  }
+  check('demandes croisées au même moment : amis, sans demande en attente (4 essais)', crossedOk);
+
   // ---------- Profil public ----------
   r = await (await fetch(`${SERVER_URL}/api/players/${bob.id}`)).json();
   check('profil visible par un invité, sans lien', r.ok && r.profile.user.username === bob.username && r.profile.relation === null);

@@ -92,11 +92,26 @@ export class FriendsService {
       // Double clic : la même demande vient d'être enregistrée.
       if ((e as { code?: unknown } | null)?.code !== 'P2002') throw e;
     }
+    // Demandes croisées au même moment (il nous demandait pendant qu'on le demandait) : chacune a vu « aucun lien »,
+    // et deux lignes existent. Les deux demandes faites ensemble valent une acceptation : on garde la ligne
+    // de l'identifiant le plus petit, acceptée. La règle est la même des deux côtés, donc sans danger si les deux le font.
+    if (await this.prisma.friendship.count({ where: { askerId: other.id, askedId: userId } })) {
+      const [low, high] = userId < other.id ? [userId, other.id] : [other.id, userId];
+      await this.prisma.$transaction([
+        this.prisma.friendship.deleteMany({ where: { askerId: high, askedId: low } }),
+        this.prisma.friendship.updateMany({ where: { askerId: low, askedId: high, accepted: false }, data: { accepted: true, acceptedAt: new Date() } }),
+      ]);
+    }
     this.presence.notify([userId, other.id]);
   }
 
   /** Accepte une demande reçue. */
   async accept(userId: number, otherId: number) {
+    // Une demande passée pendant un blocage (au même moment) ne doit pas faire des amis de deux comptes bloqués.
+    if (await this.blockBetween(userId, otherId)) {
+      await this.remove(userId, otherId);
+      throw new FriendsError('Cette demande n’existe plus.');
+    }
     const { count } = await this.prisma.friendship.updateMany({
       where: { askerId: otherId, askedId: userId, accepted: false },
       data: { accepted: true, acceptedAt: new Date() },
