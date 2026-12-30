@@ -8,7 +8,7 @@ import { useStore } from '../net/store';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
-import { Presence } from './Friends';
+import { FriendsLoading, Presence } from './Friends';
 import { useAction } from './useAction';
 
 const timeFormat = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' });
@@ -81,7 +81,7 @@ function ChatWindow({ onEscape }: { onEscape: () => void }) {
 function FriendList({ selected }: { selected: number | null }) {
   const list = useFriends();
   const inLobby = useStore((s) => s.lobby !== null);
-  if (!list) return <p className="p-4">Chargement…</p>;
+  if (!list) return <FriendsLoading className="p-4" />;
 
   return (
     <>

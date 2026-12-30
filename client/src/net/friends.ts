@@ -4,20 +4,28 @@
 
 import { useSyncExternalStore } from 'react';
 import type { FriendsList, FriendsReply, PlayerReply } from '@quiz/shared';
+import { loadAccount, myId } from './account';
 import { socket } from './socket';
 
 /** Amis et demandes du compte connecté ; null pour un invité (ou avant la première réponse). */
 let list: FriendsList | null = null;
+/** Le dernier chargement n'a pas eu de réponse (réseau, serveur) : l'écran propose de réessayer. */
+let failed = false;
 const listeners = new Set<() => void>();
 
-function setList(next: FriendsList | null) {
+function setList(next: FriendsList | null, didFail = false) {
   list = next;
+  failed = didFail;
   for (const listener of listeners) listener();
 }
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+export function useFriendsFailed(): boolean {
+  return useSyncExternalStore(subscribe, () => failed);
 }
 
 export function useFriends(): FriendsList | null {
@@ -36,8 +44,11 @@ let latest = 0;
 export async function loadFriends() {
   const mine = ++latest;
   const reply = await call('/api/friends');
-  if (mine !== latest || reply === null) return;
-  // Refus : le visiteur n'est pas connecté.
+  if (mine !== latest) return;
+  // Pas de réponse : on garde la liste déjà reçue, s'il y en a une. Avant, « Chargement… » restait affiché sans fin.
+  if (reply === null) return setList(list, true);
+  // Refus : le visiteur n'est pas connecté. S'il croit l'être (session fermée ailleurs, ou expirée), son compte est relu.
+  if (!reply.ok && myId() !== null) void loadAccount();
   setList(reply.ok ? reply.friends : null);
 }
 

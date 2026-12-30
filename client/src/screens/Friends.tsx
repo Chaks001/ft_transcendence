@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { NAME_MAX_LENGTH, type PublicUser } from '@quiz/shared';
 import { openPlayer } from '../net/account';
 import { openChat } from '../net/chat';
-import { acceptRequest, removeFriend, sendRequest, unblockPlayer, useFriends } from '../net/friends';
+import { acceptRequest, loadFriends, removeFriend, sendRequest, unblockPlayer, useFriends, useFriendsFailed } from '../net/friends';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
@@ -39,7 +39,7 @@ export default function Friends() {
     });
   }
 
-  if (!list) return <p className="panel p-6">Chargement des amis…</p>;
+  if (!list) return <FriendsLoading className="panel p-6" />;
   const online = list.friends.filter((f) => f.online).length;
 
   return (
@@ -199,5 +199,19 @@ export function Presence({ online }: { online: boolean }) {
       <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 border border-ink ${online ? 'bg-emerald-400' : 'bg-stone-500'}`} />
       {online ? 'En ligne' : 'Hors ligne'}
     </span>
+  );
+}
+
+/** En attendant la liste d'amis : « Chargement… », ou l'échec avec un bouton pour réessayer. */
+export function FriendsLoading({ className }: { className: string }) {
+  const failed = useFriendsFailed();
+  if (!failed) return <p className={className}>Chargement des amis…</p>;
+  return (
+    <div className={`flex flex-col items-start gap-2 ${className}`}>
+      <ErrorMessage error="Impossible de charger vos amis." />
+      <Button variant="secondary" className="px-2 py-1 text-sm" onClick={() => void loadFriends()}>
+        Réessayer
+      </Button>
+    </div>
   );
 }
