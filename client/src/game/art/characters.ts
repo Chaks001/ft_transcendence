@@ -89,13 +89,14 @@ export class Character extends Phaser.GameObjects.Sprite {
 
   /** Joue une animation en boucle (repos, course). */
   playLoop(anim: 'idle' | 'run') {
+    if (!this.scene) return; // personnage déjà détruit (Phaser vide `scene` et `anims`)
     const key = animKey(this.characterId, this.has(anim) ? anim : 'idle');
     if (this.anims.currentAnim?.key !== key || !this.anims.isPlaying) this.play(key);
   }
 
   /** Joue une animation une fois, puis revient au repos (sauf la mort, qui reste sur la dernière image). */
   playOnce(anim: 'attack' | 'hit' | 'death', delayMs = 0) {
-    if (!this.has(anim)) return;
+    if (!this.scene || !this.has(anim)) return; // personnage déjà détruit
     this.scene.time.delayedCall(delayMs, () => {
       if (!this.active) return;
       this.play(animKey(this.characterId, anim));

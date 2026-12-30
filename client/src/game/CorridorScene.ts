@@ -286,6 +286,8 @@ export class CorridorScene extends Phaser.Scene {
     const ids = new Set(view.players.map((p) => p.id));
     for (const [id, hero] of this.heroes) {
       if (ids.has(id)) continue;
+      // Un héros qui part pendant un bond : on arrête son tween avant de le détruire.
+      this.tweens.killTweensOf(hero.sprite);
       hero.sprite.destroy();
       hero.label.destroy();
       hero.bubble.destroy();
@@ -507,7 +509,10 @@ export class CorridorScene extends Phaser.Scene {
     this.monster = null;
     const parts = [...members.map((m) => m.sprite), name, ...hearts];
     if (fade) this.tweens.add({ targets: parts, alpha: 0, duration: 300, onComplete: () => parts.forEach((p) => p.destroy()) });
-    else parts.forEach((p) => p.destroy());
+    else {
+      this.tweens.killTweensOf(parts);
+      parts.forEach((p) => p.destroy());
+    }
   }
 
   private createAngel(x: number) {
