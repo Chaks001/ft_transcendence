@@ -37,7 +37,15 @@ export function getState(): ClientState {
 
 export function setState(patch: Partial<ClientState>) {
   state = { ...state, ...patch };
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    // Un abonné qui plante (la scène Phaser, par exemple) ne prive pas les suivants (React) du nouvel état.
+    // L'erreur reste visible dans la console (reportError), elle n'est pas cachée.
+    try {
+      listener();
+    } catch (error) {
+      reportError(error);
+    }
+  }
 }
 
 export function subscribe(listener: () => void): () => void {
