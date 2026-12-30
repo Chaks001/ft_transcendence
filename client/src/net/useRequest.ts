@@ -12,6 +12,8 @@ export function useRequest() {
 
   async function send(emit: (ack: Ack) => void) {
     setPending(true);
+    // L'ancienne erreur s'efface : la même erreur deux fois de suite se voit (et s'entend) à nouveau.
+    setError(null);
     setError(await request(emit));
     setPending(false);
   }
