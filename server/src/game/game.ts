@@ -128,6 +128,11 @@ export class Game {
     return this.result;
   }
 
+  /** Vrai si un groupe a changé depuis le dernier envoi (sans rien remettre à zéro). */
+  get changed(): boolean {
+    return this.runs.some((run) => run.changed);
+  }
+
   /** Vrai si un groupe a changé depuis le dernier envoi ; à appeler à chaque envoi aux joueurs. */
   takeChanged(): boolean {
     const changed = this.runs.some((run) => run.changed);

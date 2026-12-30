@@ -29,6 +29,8 @@ const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const LOBBY_GRACE_MS = 5000;
 /** La partie avance 10 fois par seconde (les étapes durent plusieurs secondes : c'est bien assez). */
 const TICK_MS = 100;
+/** Écart minimal entre deux envois de la partie déclenchés par les joueurs (le reste attend le tour de boucle). */
+const MIN_SEND_GAP_MS = 50;
 
 /**
  * Héros pour `player` dans le groupe `team` : le sien s'il n'est pas déjà pris par un autre membre du groupe,
@@ -53,6 +55,8 @@ export class LobbiesService {
 
   constructor(private readonly stats: StatsService) {}
   private readonly sessions = new Map<string, Session>();
+  /** Heure du dernier envoi de la partie, par salon. */
+  private readonly lastSent = new WeakMap<Lobby, number>();
   private readonly lobbies = new Map<string, Lobby>();
   private gamesStarted = 0;
 
@@ -286,9 +290,13 @@ export class LobbiesService {
     const game = session.lobby?.game;
     // Pas de partie : soit le joueur n'est dans aucun salon, soit la partie n'a pas commencé ou vient de finir.
     if (!game) throw new GameError(session.lobby ? 'Aucune partie en cours.' : 'Vous n’êtes dans aucun salon.');
-    const error = act(game, Date.now());
+    const now = Date.now();
+    const error = act(game, now);
     if (error) throw new GameError(error);
-    this.sendGame(session.lobby!);
+    // Envoyé tout de suite, sauf juste après un autre envoi : le tour de boucle suivant (100 ms au plus) s'en charge.
+    // Sinon, un script qui change de vote en boucle faisait envoyer tout l'état (5 Ko) à chaque joueur, à chaque message.
+    const lobby = session.lobby!;
+    if (game.changed && now - (this.lastSent.get(lobby) ?? 0) >= MIN_SEND_GAP_MS) this.sendGame(lobby);
   }
 
   private tick(lobby: Lobby, game: Game) {
@@ -317,6 +325,7 @@ export class LobbiesService {
     if (!game) return;
     game.takeChanged(); // Déjà envoyé : le prochain tour de boucle n'a pas à le renvoyer.
     const now = Date.now();
+    this.lastSent.set(lobby, now);
     for (const socket of socketsOf(lobby)) {
       const view = game.viewFor(socket.data.session.playerId, now);
       if (view) socket.emit('game:state', view);

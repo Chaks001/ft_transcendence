@@ -144,6 +144,7 @@ export class Run {
     if (this.phase !== 'question' || now >= this.phaseEnd) return 'Trop tard pour voter.';
     if (!Number.isInteger(choice) || choice < 0 || choice >= this.question!.choices.length) return 'Réponse invalide.';
     if (this.removed.includes(choice)) return 'Le Mage a retiré cette réponse.';
+    if (player.vote === choice) return null; // Même vote : rien ne change, rien à renvoyer.
     player.vote = choice;
     this.changed = true;
     this.endEarlyIfAllVoted(now);
