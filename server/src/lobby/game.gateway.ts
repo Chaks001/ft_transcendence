@@ -61,12 +61,15 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   private async linkAccount(socket: GameSocket) {
     try {
       const user = await this.accounts.userOfSession(readCookie(socket.handshake, SESSION_COOKIE));
+      // Une connexion plus récente de la même session (après une connexion ou une déconnexion du compte) a pu finir
+      // sa lecture avant celle-ci : c'est elle qui dit le bon compte, on n'écrase pas.
+      if (socket.data.session.socket !== socket) return;
       socket.data.session.userId = user?.id ?? null;
       // L'onglet a pu se fermer pendant la lecture du compte : il ne faut pas le compter en ligne.
       if (user && socket.connected) await this.friends.connected(user.id, socket);
     } catch {
       // Base indisponible : le joueur joue en invité.
-      socket.data.session.userId = null;
+      if (socket.data.session.socket === socket) socket.data.session.userId = null;
     }
   }
 
