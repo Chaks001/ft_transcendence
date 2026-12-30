@@ -84,8 +84,12 @@ async function send(path: string, method: string, body?: object): Promise<Friend
   // Une action compte comme le chargement le plus récent : un rechargement en cours ne l'écrasera pas.
   const mine = ++latest;
   const reply = await call(path, init);
-  if (reply === null) return 'Le serveur ne répond pas.';
-  if (!reply.ok) return reply.error;
+  // Échec : un rechargement en cours a pu être ignoré à cause de cette action (latest) ; on recharge, sinon la liste
+  // pouvait rester périmée (une demande annulée entre-temps restait affichée).
+  if (reply === null || !reply.ok) {
+    if (mine === latest) void loadFriends();
+    return reply === null ? 'Le serveur ne répond pas.' : reply.error;
+  }
   if (mine === latest) setList(reply.friends);
   return reply.friends;
 }
