@@ -96,7 +96,8 @@ export class AccountsService {
   async login(body: unknown): Promise<User> {
     const email = normalizeEmail(field(body, 'email'));
     const password = field(body, 'password');
-    if (!email || !password || password.length > 1024) throw new AccountError(WRONG_LOGIN);
+    // checkEmail : une adresse impossible (octet NUL compris, que PostgreSQL refuse) n'est même pas cherchée.
+    if (checkEmail(email) || !password || password.length > 1024) throw new AccountError(WRONG_LOGIN);
 
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user?.passwordHash) {
