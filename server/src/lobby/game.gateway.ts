@@ -25,6 +25,13 @@ const On = (event: keyof ClientToServerEvents) => SubscribeMessage(event);
 const MAX_WRONG_CODES = 10;
 const WRONG_CODE_WINDOW_MS = 60_000;
 
+/**
+ * « Lu » et « … écrit » : chacun lance une requête en base. Le vrai client en envoie peu (« écrit » au plus toutes
+ * les 2 s) ; au-delà de 20 en 5 s par connexion, les suivants sont ignorés (un script en envoyait des milliers par seconde).
+ */
+const MAX_CHAT_SIGNALS = 20;
+const CHAT_SIGNAL_WINDOW_MS = 5000;
+
 /** Jeton de session : l'identifiant aléatoire (UUID, crypto.randomUUID) que génère et garde l'onglet du joueur. */
 const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -32,6 +39,8 @@ const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 @WebSocketGateway({ pingInterval: 5000, pingTimeout: 5000, maxHttpBufferSize: 10_000 })
 export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   private readonly wrongCodes = new FailureLimit(MAX_WRONG_CODES, WRONG_CODE_WINDOW_MS);
+  /** Signaux du chat récents, par connexion (oubliés avec elle). */
+  private readonly chatSignals = new WeakMap<GameSocket, { since: number; count: number }>();
 
   constructor(
     private readonly lobbies: LobbiesService,
@@ -166,13 +175,23 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   @On('chat:read')
   async read(socket: GameSocket, payload: { from: unknown }) {
     const userId = this.presence.userOfSocket(socket);
-    if (userId !== null && isDbId(payload?.from)) await this.chat.markRead(userId, payload.from).catch(() => {});
+    if (userId !== null && isDbId(payload?.from) && !this.tooManySignals(socket)) await this.chat.markRead(userId, payload.from).catch(() => {});
   }
 
   @On('chat:typing')
   async typing(socket: GameSocket, payload: { to: unknown }) {
     const userId = this.presence.userOfSocket(socket);
-    if (userId !== null && isDbId(payload?.to)) await this.chat.typing(userId, payload.to).catch(() => {});
+    if (userId !== null && isDbId(payload?.to) && !this.tooManySignals(socket)) await this.chat.typing(userId, payload.to).catch(() => {});
+  }
+
+  /** Compte un signal du chat (« lu », « écrit ») de cette connexion. Vrai s'il dépasse la limite : on l'ignore. */
+  private tooManySignals(socket: GameSocket, now = Date.now()): boolean {
+    let window = this.chatSignals.get(socket);
+    if (!window || now - window.since >= CHAT_SIGNAL_WINDOW_MS) {
+      window = { since: now, count: 0 };
+      this.chatSignals.set(socket, window);
+    }
+    return ++window.count > MAX_CHAT_SIGNALS;
   }
 
   /**
