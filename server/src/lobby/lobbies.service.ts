@@ -43,10 +43,12 @@ function freeHero(lobby: Lobby, team: TeamId, player: LobbyPlayer | null): HeroI
   return HEROES.find((h) => !taken.includes(h)) ?? HEROES[0];
 }
 
-/** Demande refusée : le message est affiché au joueur. */
 /** Refus d'un code de salon inconnu (la passerelle compte ces refus pour limiter les essais). */
 export const UNKNOWN_CODE = 'Aucun salon avec ce code.';
+/** Refus d'une action de salon ou de partie quand le joueur n'est dans aucun salon. */
+const NOT_IN_LOBBY = 'Vous n’êtes dans aucun salon.';
 
+/** Demande refusée : le message est affiché au joueur. */
 export class GameError extends Error {}
 
 @Injectable()
@@ -289,7 +291,7 @@ export class LobbiesService {
   private play(session: Session, act: (game: Game, now: number) => string | null) {
     const game = session.lobby?.game;
     // Pas de partie : soit le joueur n'est dans aucun salon, soit la partie n'a pas commencé ou vient de finir.
-    if (!game) throw new GameError(session.lobby ? 'Aucune partie en cours.' : 'Vous n’êtes dans aucun salon.');
+    if (!game) throw new GameError(session.lobby ? 'Aucune partie en cours.' : NOT_IN_LOBBY);
     const now = Date.now();
     const error = act(game, now);
     if (error) throw new GameError(error);
@@ -342,7 +344,7 @@ export class LobbiesService {
   /** Le salon de ce joueur, si la partie n'a pas commencé. */
   private waitingPlayer(session: Session) {
     const { lobby } = session;
-    if (!lobby) throw new GameError("Vous n'êtes dans aucun salon.");
+    if (!lobby) throw new GameError(NOT_IN_LOBBY);
     if (lobby.game) throw new GameError('La partie est en cours.');
     return { lobby, player: lobby.players.get(session)! };
   }
