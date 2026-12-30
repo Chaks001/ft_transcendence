@@ -3,7 +3,7 @@ import { LEGAL_PAGES, type LegalPath } from '../legal';
 import LegalLinks, { LegalLink } from '../ui/LegalLinks';
 
 /** À changer à chaque modification du texte. */
-const UPDATED = '23 décembre 2026';
+const UPDATED = '30 décembre 2026';
 
 const CONTACTS = ['vpoelman@student.42belgium.be', 'paboute@student.42belgium.be', 'jdellopo@student.42belgium.be'];
 
@@ -114,8 +114,11 @@ function Privacy() {
       <Section title="4. Qui peut les voir">
         <List>
           <li>
-            <strong>Tout le monde, même sans compte :</strong> votre pseudo, votre avatar, vos statistiques, vos succès et vos dernières
-            parties, si vous avez un compte.
+            <strong>Tout le monde, même sans compte :</strong> votre pseudo, votre avatar, la date de création de votre compte, vos
+            statistiques, vos succès et vos dernières parties, si vous avez un compte.
+          </li>
+          <li>
+            <strong>Vos amis seulement :</strong> si vous êtes en ligne en ce moment.
           </li>
           <li>
             <strong>Vous et votre ami :</strong> vos messages privés. Ils ne sont pas chiffrés dans notre base de données : notre équipe

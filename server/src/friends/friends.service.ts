@@ -184,7 +184,9 @@ export class FriendsService {
     return {
       user: toPublic(user),
       memberSince: user.createdAt.toISOString(),
-      online: this.presence.isOnline(playerId),
+      // Seuls les amis voient si le joueur est en ligne (comme dans l'interface, et comme le dit la politique
+      // de confidentialité) : un inconnu ou un joueur bloqué ne doit pas pouvoir surveiller ses connexions.
+      online: relation === 'friend' && this.presence.isOnline(playerId),
       relation,
       stats: stats.stats,
       achievements: stats.achievements,

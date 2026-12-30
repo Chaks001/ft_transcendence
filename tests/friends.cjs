@@ -74,15 +74,18 @@ async function main() {
   // ---------- Profil public ----------
   r = await (await fetch(`${SERVER_URL}/api/players/${bob.id}`)).json();
   check('profil visible par un invité, sans lien', r.ok && r.profile.user.username === bob.username && r.profile.relation === null);
+  check('un invité ne voit pas si Bob est en ligne', r.ok && r.profile.online === false);
   check('profil : statistiques présentes, pas d’email', r.ok && r.profile.stats.games === 0 && !JSON.stringify(r).includes('@'));
   r = await alice.api(`/api/players/${bob.id}`);
   check('profil vu par une amie : « friend »', r.ok && r.profile.relation === 'friend' && r.profile.online === true);
   r = await carol.api(`/api/players/${bob.id}`);
-  check('profil vu par un inconnu : « none »', r.ok && r.profile.relation === 'none');
+  check('profil vu par un inconnu : « none », sans le statut en ligne', r.ok && r.profile.relation === 'none' && r.profile.online === false);
   r = await alice.api(`/api/players/${alice.id}`);
   check('son propre profil : « self »', r.ok && r.profile.relation === 'self');
   r = await alice.api('/api/players/abc');
   check('profil inexistant refusé sans erreur 500', r.ok === false);
+  r = await alice.api('/api/players/3000000000');
+  check('identifiant trop grand pour la base : refusé sans erreur 500', r.ok === false);
 
   // ---------- Retrait et refus ----------
   r = await alice.api(`/api/friends/${bob.id}`, 'DELETE');
