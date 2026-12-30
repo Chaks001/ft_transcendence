@@ -29,8 +29,10 @@ export default function ResultDialog({ result }: { result: GameResult }) {
   const playerId = useStore((s) => s.playerId);
   const won = hasWon(result, playerId);
   const solo = useSolo();
-  const minutes = Math.floor(result.durationMs / 60_000);
-  const seconds = Math.round((result.durationMs % 60_000) / 1000);
+  // On arrondit d'abord aux secondes : sinon 119,6 s donnait « 1 min 60 s ».
+  const totalSeconds = Math.round(result.durationMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
 
   // La victoire a sa musique (voir sound/soundtrack.ts) ; la défaite, un bruitage.
   useEffect(() => {
