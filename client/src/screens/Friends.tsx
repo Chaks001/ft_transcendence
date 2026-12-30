@@ -96,7 +96,13 @@ export default function Friends() {
           <Row key={friend.id} user={friend} online={friend.online}>
             {confirming !== friend.id && (
               <Button className={SMALL} onClick={() => openChat(friend.id)}>
-                Message{friend.unread > 0 && <span className="ml-1 bg-blood-500 px-1 text-parchment">{friend.unread}</span>}
+                Message
+                {friend.unread > 0 && (
+                  <span className="ml-1 bg-blood-500 px-1 text-parchment">
+                    {friend.unread}
+                    <span className="sr-only"> non lu{friend.unread > 1 ? 's' : ''}</span>
+                  </span>
+                )}
               </Button>
             )}
             {confirming === friend.id ? (

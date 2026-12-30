@@ -28,15 +28,24 @@ export default function ChatDock() {
   const open = useChat((s) => s.open);
   const list = useFriends();
   const unread = list?.friends.reduce((sum, f) => sum + f.unread, 0) ?? 0;
+  const toggle = useRef<HTMLButtonElement>(null);
+  // Échap ferme le chat ; le focus revient sur ce bouton, au lieu de repartir en haut de la page.
+  const closeWithKeyboard = () => {
+    closeChat();
+    toggle.current?.focus();
+  };
 
   return (
     <>
-      {open && <ChatWindow />}
+      {open && <ChatWindow onEscape={closeWithKeyboard} />}
       <button
+        ref={toggle}
         type="button"
         onClick={() => (open ? closeChat() : openChat())}
+        onKeyDown={(e) => e.key === 'Escape' && open && closeWithKeyboard()}
         aria-expanded={open}
-        aria-label={unread > 0 ? `Messages, ${unread} non lu${unread > 1 ? 's' : ''}` : 'Messages'}
+        // Le nom lu contient le texte visible (« Fermer » ou « Messages ») : la commande vocale le retrouve.
+        aria-label={open ? 'Fermer les messages' : unread > 0 ? `Messages, ${unread} non lu${unread > 1 ? 's' : ''}` : 'Messages'}
         className="fixed right-3 bottom-3 z-40 flex items-center gap-1.5 border-[3px] border-ink bg-stone-800 px-2 py-1 text-sm font-semibold shadow-[0_3px_0_var(--color-ink)] hover:bg-stone-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-gold-300"
       >
         {open ? 'Fermer' : 'Messages'}
@@ -46,7 +55,7 @@ export default function ChatDock() {
   );
 }
 
-function ChatWindow() {
+function ChatWindow({ onEscape }: { onEscape: () => void }) {
   const friendId = useChat((s) => s.friendId);
   const list = useFriends();
   const friend = list?.friends.find((f) => f.id === friendId) ?? null;
@@ -55,7 +64,7 @@ function ChatWindow() {
     <section
       aria-label="Messages"
       // Échap ferme le chat, où que soit le curseur dans la fenêtre.
-      onKeyDown={(e) => e.key === 'Escape' && closeChat()}
+      onKeyDown={(e) => e.key === 'Escape' && onEscape()}
       className="panel fixed right-3 bottom-14 z-40 flex h-[min(55dvh,22rem)] w-[min(calc(100vw-1.5rem),20rem)] flex-col overflow-hidden text-sm text-parchment"
     >
       {/* Une seule colonne, pour cacher le moins possible de l'écran : la liste des amis OU une conversation. */}
@@ -103,8 +112,10 @@ function FriendList({ selected }: { selected: number | null }) {
                   <Presence online={friend.online} />
                 </span>
                 {friend.unread > 0 && (
-                  <span className="bg-blood-500 px-1.5 text-sm font-semibold" aria-label={`${friend.unread} non lu${friend.unread > 1 ? 's' : ''}`}>
+                  <span className="bg-blood-500 px-1.5 text-sm font-semibold">
                     {friend.unread}
+                    {/* Un aria-label sur un simple <span> est ignoré : le texte caché est lu, lui. */}
+                    <span className="sr-only"> non lu{friend.unread > 1 ? 's' : ''}</span>
                   </span>
                 )}
               </button>
