@@ -351,6 +351,7 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
   const { send, error } = useRequest();
   const category = CATEGORIES.find((c) => c.id === question.category)?.name;
   const difficulty = DIFFICULTIES.find((d) => d.id === question.difficulty)?.name;
+  const panel = useRef<HTMLDivElement>(null);
 
   async function vote(choice: number) {
     if (reveal || choice === myVote || question.removed.includes(choice)) return;
@@ -361,6 +362,9 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
   // Touches 1 à 4 (ou A à D) pour répondre ; seulement 1-2 (A-B) pour une question à deux choix.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Une fenêtre est ouverte par-dessus (« Quitter ? », résultat, partie ouverte ailleurs) : le jeu est inerte,
+    // les touches ne votent pas. Le focus peut être hors de la fenêtre (en-tête), d'où ce test.
+    if (panel.current?.closest('[inert]')) return;
     const index = Math.max(['1', '2', '3', '4'].indexOf(event.key), LETTERS.indexOf(event.key.toUpperCase()));
     if (index >= 0 && index < question.choices.length) void vote(index);
   });
@@ -372,7 +376,7 @@ function QuestionPanel({ team, game }: { team: TeamView; game: GameView }) {
   const votersOf = (choice: number) => (reveal ? team.players.filter((p) => reveal.votes[p.id] === choice) : []);
 
   return (
-    <div className="panel relative flex flex-col gap-3 p-4 max-sm:gap-2 max-sm:p-3 short:gap-1.5 short:p-2">
+    <div ref={panel} className="panel relative flex flex-col gap-3 p-4 max-sm:gap-2 max-sm:p-3 short:gap-1.5 short:p-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm short:min-h-9">
         <span className="border-2 border-ink bg-stone-950 px-2 py-0.5 font-semibold text-gold-300">
           {category} · {difficulty}
