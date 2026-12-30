@@ -127,10 +127,10 @@ export class AccountsService implements OnModuleInit {
   }
 
   private async checkLogin(email: string, password: string): Promise<User> {
-
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user?.passwordHash) {
-      // Même durée qu'un vrai essai : la réponse ne trahit pas si l'email a un compte.
+      // Même durée qu'un vrai essai. Le message, lui, aide le joueur : un compte 42 a le sien, et l'inscription dit
+      // déjà « Un compte existe déjà avec cet email ». Savoir si un email a un compte n'est donc pas un secret ici.
       await hashPassword(password);
       throw new AccountError(user ? 'Ce compte se connecte avec l’intra 42.' : WRONG_LOGIN);
     }
