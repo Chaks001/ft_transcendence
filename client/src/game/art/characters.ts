@@ -3,6 +3,7 @@
 // produit par l'outil de préparation des images.
 
 import Phaser from 'phaser';
+import { HEROES, MONSTERS } from '@quiz/shared';
 import data from './characters.json';
 
 export type CharacterId = keyof typeof data;
@@ -29,13 +30,19 @@ interface CharacterInfo {
 }
 
 const CHARACTERS = data as Record<CharacterId, CharacterInfo>;
+/**
+ * Les personnages qui apparaissent dans le couloir : les héros et les monstres. Les autres (l'archimage du bandeau de
+ * l'accueil, dessiné en CSS) ne sont pas chargés par Phaser : environ 44 ko de moins à chaque partie.
+ */
+const IN_CORRIDOR = new Set<string>([...HEROES, ...Object.values(MONSTERS).map((m) => m.sprite)]);
+const corridorCharacters = () => (Object.entries(CHARACTERS) as [CharacterId, CharacterInfo][]).filter(([id]) => IN_CORRIDOR.has(id));
 
 /** Même nom pour la feuille d'animation et l'animation Phaser. */
 const animKey = (id: CharacterId, anim: AnimName) => `${id}-${anim}`;
 
-/** À appeler dans `preload` : charge toutes les feuilles d'animation. */
+/** À appeler dans `preload` : charge les feuilles d'animation des personnages du couloir. */
 export function preloadCharacters(scene: Phaser.Scene) {
-  for (const [id, info] of Object.entries(CHARACTERS) as [CharacterId, CharacterInfo][]) {
+  for (const [id, info] of corridorCharacters()) {
     for (const anim of Object.keys(info.anims) as AnimName[]) {
       scene.load.spritesheet(animKey(id, anim), `/assets/characters/${id}/${anim}.png`, {
         frameWidth: info.frameWidth,
@@ -47,7 +54,7 @@ export function preloadCharacters(scene: Phaser.Scene) {
 
 /** À appeler dans `create` : déclare les animations (une seule fois pour tout le jeu). */
 export function createCharacterAnims(scene: Phaser.Scene) {
-  for (const [id, info] of Object.entries(CHARACTERS) as [CharacterId, CharacterInfo][]) {
+  for (const [id, info] of corridorCharacters()) {
     for (const [anim, { frames, fps, loop }] of Object.entries(info.anims) as [AnimName, AnimInfo][]) {
       const key = animKey(id, anim);
       if (scene.anims.exists(key)) continue;
