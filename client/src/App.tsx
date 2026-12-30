@@ -32,7 +32,11 @@ export default function App() {
 
   // En partie, la page fait exactement la hauteur de la fenêtre : tout est visible sans faire défiler.
   // min-h : sur un écran vraiment trop petit, on accepte de faire défiler plutôt que de tout écraser.
-  const layout = playing ? 'h-dvh min-h-[640px] gap-3 pt-2 pb-4 short:min-h-0 short:gap-2.5 short:pt-1 short:pb-3' : 'min-h-screen gap-6 py-4';
+  // Hors partie, un compte voit le bouton flottant « Messages » en bas à droite : pb-16 lui réserve la place,
+  // pour qu'il ne recouvre jamais les liens du pied de page (pages légales).
+  const layout = playing
+    ? 'h-dvh min-h-[640px] gap-3 pt-2 pb-4 short:min-h-0 short:gap-2.5 short:pt-1 short:pb-3'
+    : `min-h-screen gap-6 pt-4 ${me ? 'pb-16' : 'pb-4'}`;
 
   return (
     // overflow-x-clip : le bord transparent des images des héros dépasse des petits écrans et élargissait la page.
