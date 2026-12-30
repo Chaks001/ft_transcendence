@@ -137,8 +137,8 @@ function ConversationView({ friend }: { friend: Friend }) {
   const [confirmBlock, setConfirmBlock] = useState(false);
   const { run, pending, error } = useAction();
   const scroller = useRef<HTMLDivElement>(null);
-  /** Hauteur du contenu avant le chargement de messages plus anciens (pour ne pas faire sauter l'affichage). */
-  const heightBefore = useRef<number | null>(null);
+  /** Premier message et hauteur du contenu au dernier défilement : pour reconnaître des messages plus anciens ajoutés en haut. */
+  const previous = useRef<{ firstId?: number; height: number }>({ height: 0 });
   /** Un envoi attend la réponse du serveur. Un ref, et pas `pending` : deux Entrée très rapprochées
       arrivent avant que React ait affiché le bouton grisé. */
   const sending = useRef(false);
@@ -159,20 +159,21 @@ function ConversationView({ friend }: { friend: Friend }) {
 
   // Défilement : en bas à chaque nouveau message, sauf quand on vient de charger des messages plus anciens
   // (on garde alors le même message sous les yeux). useLayoutEffect : avant que l'écran soit redessiné, sans saut.
+  // Avant, la hauteur était notée au clic sur « Messages plus anciens » : si ce chargement échouait, elle restait notée
+  // et le message suivant ne faisait plus descendre la fenêtre. On compare maintenant le premier message affiché.
+  const firstId = messages[0]?.id;
   const lastId = messages.at(-1)?.id;
   useLayoutEffect(() => {
     const box = scroller.current;
     if (!box) return;
-    if (heightBefore.current !== null) {
-      box.scrollTop += box.scrollHeight - heightBefore.current;
-      heightBefore.current = null;
-    } else {
-      box.scrollTop = box.scrollHeight;
-    }
-  }, [messages.length, lastId, typing]);
+    const before = previous.current;
+    const olderAdded = before.firstId !== undefined && firstId !== undefined && firstId < before.firstId;
+    if (olderAdded) box.scrollTop += box.scrollHeight - before.height;
+    else box.scrollTop = box.scrollHeight;
+    previous.current = { firstId, height: box.scrollHeight };
+  }, [firstId, messages.length, lastId, typing]);
 
   function older() {
-    heightBefore.current = scroller.current?.scrollHeight ?? null;
     void loadOlder(friend.id);
   }
 
