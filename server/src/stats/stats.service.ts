@@ -34,6 +34,36 @@ export interface FinishedMatch {
 
 const HISTORY_SIZE = 20;
 
+/**
+ * Une ligne par joueur de la partie, prête pour la table MatchPlayer.
+ * - Partir avant la fin compte comme une défaite, même si le groupe gagne ensuite sans soi.
+ * - bossKill : l'Archimage est vaincu seulement par une victoire « boss ». En course, un groupe arrivé devant
+ *   lui gagne aussi si l'autre groupe tombe ou part, mais l'Archimage est encore vivant.
+ * - Un même compte ouvert dans plusieurs onglets de la partie n'est compté qu'une fois (sa première ligne) :
+ *   les autres lignes restent, comme celles d'un invité, pour que l'historique montre bien tous les joueurs.
+ */
+export function matchPlayers(result: GameResult, accounts: Map<string, number | null>) {
+  const counted = new Set<number>();
+  return result.players.map((p) => {
+    const team = result.teams.find((t) => t.team === p.team);
+    const won = !p.left && (team?.won ?? false);
+    let userId = accounts.get(p.id) ?? null;
+    if (userId !== null && counted.has(userId)) userId = null;
+    if (userId !== null) counted.add(userId);
+    return {
+      userId,
+      name: p.name,
+      hero: p.hero,
+      team: p.team,
+      won,
+      bossKill: won && team?.victory === 'boss',
+      xp: p.xp,
+      correct: p.correct,
+      answered: p.answered,
+    };
+  });
+}
+
 @Injectable()
 export class StatsService {
   private readonly logger = new Logger('Statistiques');
@@ -53,23 +83,7 @@ export class StatsService {
   }
 
   private async saveMatch({ result, settings, solo, accounts }: FinishedMatch) {
-    const players = result.players.map((p) => {
-      const team = result.teams.find((t) => t.team === p.team);
-      // Partir avant la fin compte comme une défaite, même si le groupe gagne ensuite sans soi.
-      const won = !p.left && (team?.won ?? false);
-      return {
-        userId: accounts.get(p.id) ?? null,
-        name: p.name,
-        hero: p.hero,
-        team: p.team,
-        won,
-        // Le groupe a gagné en arrivant au bout du parcours, donc en battant l'Archimage (pas par abandon des autres).
-        bossKill: won && !!team && team.step >= team.pathLength - 1,
-        xp: p.xp,
-        correct: p.correct,
-        answered: p.answered,
-      };
-    });
+    const players = matchPlayers(result, accounts);
     // Une partie sans aucun compte ne sert à personne : on ne la garde pas.
     if (!players.some((p) => p.userId !== null)) return;
 
