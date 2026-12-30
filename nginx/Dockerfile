@@ -17,6 +17,7 @@ FROM nginx:1.30-alpine
 RUN apk add --no-cache openssl
 # Les fichiers de /etc/nginx/templates passent par envsubst au démarrage (remplace ${HTTPS_PORT}).
 COPY nginx/nginx.conf /etc/nginx/templates/default.conf.template
+COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY nginx/generate-cert.sh /docker-entrypoint.d/10-generate-cert.sh
 RUN chmod +x /docker-entrypoint.d/10-generate-cert.sh
 COPY --from=build /app/client/dist /usr/share/nginx/html
