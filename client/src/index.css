@@ -90,6 +90,15 @@ body {
   background: var(--color-stone-950);
 }
 
+/* `image-rendering` est hérité : sans cette règle, le `pixelated` du fond (dungeon-bg) s'appliquait aussi
+   aux photos des questions et aux avatars envoyés, réduits en escalier. Les images en pixel art gardent
+   la classe `pixelated`, plus forte (couche utilities). */
+@layer base {
+  img {
+    image-rendering: auto;
+  }
+}
+
 /* Fond des menus : briques du donjon, assombries par un halo. */
 @utility dungeon-bg {
   background-color: var(--color-stone-950);
