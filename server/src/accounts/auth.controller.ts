@@ -48,6 +48,8 @@ export class AuthController {
   @Post('logout')
   @HttpCode(200)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AccountReply> {
+    // Le client envoie {} en JSON. Un formulaire d'un autre site ne le peut pas : il ne déconnecte personne (CSRF).
+    if (!req.is('application/json')) return { ok: false, error: 'Demande invalide.' };
     await this.accounts.closeSession(readCookie(req, SESSION_COOKIE));
     res.clearCookie(SESSION_COOKIE, cookieOptions(0));
     return { ok: true, me: null };
