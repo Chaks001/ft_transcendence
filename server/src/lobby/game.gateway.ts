@@ -133,13 +133,13 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   @On('chat:send')
   send(socket: GameSocket, payload: { to: unknown; text: unknown }) {
-    return replyAsync(async () => this.chat.send(this.account(socket), asId(payload?.to), asString(payload?.text)));
+    return replyAsync(async () => this.chat.send(await this.verifiedAccount(socket), asId(payload?.to), asString(payload?.text)));
   }
 
   @On('chat:invite')
   invite(socket: GameSocket, payload: { to: unknown }) {
     return replyAsync(async () => {
-      const from = this.account(socket);
+      const from = await this.verifiedAccount(socket);
       // Le code est lu avant l'envoi : une erreur (pas de salon, partie lancée) arrête tout.
       await this.chat.invite(from, asId(payload?.to), this.lobbies.inviteCode(socket.data.session));
     });
@@ -148,13 +148,26 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   @On('chat:read')
   async read(socket: GameSocket, payload: { from: unknown }) {
     const userId = this.presence.userOfSocket(socket);
-    if (userId !== null && Number.isInteger(payload?.from)) await this.chat.markRead(userId, payload.from as number).catch(() => {});
+    if (userId !== null && isDbId(payload?.from)) await this.chat.markRead(userId, payload.from).catch(() => {});
   }
 
   @On('chat:typing')
   async typing(socket: GameSocket, payload: { to: unknown }) {
     const userId = this.presence.userOfSocket(socket);
-    if (userId !== null && Number.isInteger(payload?.to)) await this.chat.typing(userId, payload.to as number).catch(() => {});
+    if (userId !== null && isDbId(payload?.to)) await this.chat.typing(userId, payload.to).catch(() => {});
+  }
+
+  /**
+   * Compte de cette connexion, revérifié en base avant d'agir en son nom (envoyer un message, inviter).
+   * Le compte n'est lu qu'à l'ouverture de la connexion : la session a pu être fermée depuis (« Se déconnecter »
+   * dans un autre onglet, session expirée). La connexion n'est alors plus liée au compte, qui passe hors ligne.
+   */
+  private async verifiedAccount(socket: GameSocket): Promise<number> {
+    const userId = this.account(socket);
+    const user = await this.accounts.userOfSession(readCookie(socket.handshake, SESSION_COOKIE));
+    if (user?.id === userId) return userId;
+    await this.friends.disconnected(socket);
+    throw new GameError('Vous n’êtes plus connecté. Reconnectez-vous.');
   }
 
   /** Compte de cette connexion ; un invité ne peut pas discuter. */

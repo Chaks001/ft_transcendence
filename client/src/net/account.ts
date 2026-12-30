@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import type { AccountReply, AuthProviders, HeroId, LoginBody, Me, SignupBody } from '@quiz/shared';
 import { socket } from './socket';
+import { getState } from './store';
 
 /** Écran du compte ouvert à la place de l'accueil, ou null. */
 export type AccountPage = 'login' | 'signup' | 'profile' | 'leaderboard' | 'friends' | 'player';
@@ -99,9 +100,30 @@ export const logout = () => reconnectAfter(send('/api/auth/logout', 'POST', {}, 
  */
 async function reconnectAfter(action: Promise<string | null>): Promise<string | null> {
   const error = await action;
-  if (!error && socket.connected) socket.disconnect().connect();
+  if (!error) {
+    if (socket.connected) socket.disconnect().connect();
+    otherTabs?.postMessage('compte');
+  }
   return error;
 }
+
+/**
+ * Les onglets partagent le cookie de session : après une connexion ou une déconnexion dans un onglet, les autres
+ * relisent le compte et rouvrent leur connexion (pas pendant un salon ou une partie, comme plus haut).
+ * Sans cela, ils affichaient encore l'ancien compte. null si le navigateur refuse le canal.
+ */
+const otherTabs = (() => {
+  try {
+    const channel = new BroadcastChannel('quiz-compte');
+    channel.onmessage = () => {
+      void loadAccount();
+      if (socket.connected && getState().lobby === null) socket.disconnect().connect();
+    };
+    return channel;
+  } catch {
+    return null;
+  }
+})();
 export const rename = (username: string) => send('/api/users/me', 'PATCH', { username });
 export const chooseHero = (hero: HeroId) => send('/api/users/me/hero', 'PUT', { hero });
 
