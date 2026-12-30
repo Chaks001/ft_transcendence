@@ -183,7 +183,7 @@ function Row({ user, online, children }: { user: PublicUser; online?: boolean; c
 }
 
 /** Avatar et pseudo d'un joueur ; un clic ouvre son profil. */
-export function PlayerName({ user }: { user: PublicUser }) {
+function PlayerName({ user }: { user: PublicUser }) {
   return (
     <button type="button" onClick={() => openPlayer(user.id)} className="flex min-w-0 items-center gap-2 text-left font-semibold hover:text-gold-300 hover:underline">
       <Avatar me={user} size={36} />
