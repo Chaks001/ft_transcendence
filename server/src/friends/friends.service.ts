@@ -151,6 +151,18 @@ export class FriendsService {
     if (userId !== null) await this.notifyFriendsOf(userId);
   }
 
+  /**
+   * Pseudo ou avatar changé : les amis et les demandes en attente le montrent, leurs listes se rechargent.
+   * Sans cela, un ami gardait l'adresse de l'ancien avatar (déjà effacé) : erreur 404 dans sa console.
+   */
+  async profileChanged(userId: number) {
+    const rows = await this.prisma.friendship.findMany({
+      where: { OR: [{ askerId: userId }, { askedId: userId }] },
+      select: { askerId: true, askedId: true },
+    });
+    this.presence.notify(rows.map((r) => (r.askerId === userId ? r.askedId : r.askerId)));
+  }
+
   private async notifyFriendsOf(userId: number) {
     const rows = await this.prisma.friendship.findMany({
       where: { accepted: true, OR: [{ askerId: userId }, { askedId: userId }] },
