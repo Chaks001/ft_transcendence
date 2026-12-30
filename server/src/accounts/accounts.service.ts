@@ -1,7 +1,7 @@
 // Comptes joueurs : inscription, connexion, sessions, profil. Les contrôleurs ne font que lire la requête et répondre.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
   checkEmail,
   checkPassword,
@@ -51,11 +51,22 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 @Injectable()
-export class AccountsService {
+export class AccountsService implements OnModuleInit {
   /** Échecs de connexion récents, par email et par adresse IP. */
   private readonly loginLimit = new LoginLimit();
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Au démarrage : les sessions expirées sont effacées. Sans attendre : une base lente ou absente ne retarde pas
+   * le démarrage (le jeu marche sans base) ; ce sera pour le prochain démarrage.
+   */
+  onModuleInit() {
+    this.prisma.session
+      .deleteMany({ where: { expiresAt: { lt: new Date() } } })
+      .then(({ count }) => count && new Logger('Comptes').log(`${count} session(s) expirée(s) effacée(s)`))
+      .catch(() => {});
+  }
 
   /** Ce que le client a le droit de savoir d'un compte (jamais l'empreinte du mot de passe). */
   toMe(user: User): Me {
@@ -159,7 +170,12 @@ export class AccountsService {
   async openSession(userId: number): Promise<string> {
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);
-    await this.prisma.session.create({ data: { id: sessionId(token), userId, expiresAt } });
+    // Les sessions expirées de ce compte sont effacées au passage : sinon, une session jamais réutilisée
+    // (cookie perdu, autre navigateur) restait en base pour toujours.
+    await this.prisma.$transaction([
+      this.prisma.session.deleteMany({ where: { userId, expiresAt: { lt: new Date() } } }),
+      this.prisma.session.create({ data: { id: sessionId(token), userId, expiresAt } }),
+    ]);
     return token;
   }
 
