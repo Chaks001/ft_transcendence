@@ -124,11 +124,9 @@ export class FriendsService {
       this.prisma.friendship.deleteMany({
         where: { OR: [{ askerId: userId, askedId: otherId }, { askerId: otherId, askedId: userId }] },
       }),
-      this.prisma.block.upsert({
-        where: { blockerId_blockedId: { blockerId: userId, blockedId: otherId } },
-        create: { blockerId: userId, blockedId: otherId },
-        update: {},
-      }),
+      // Pas d'upsert : dans un lot, il devient SELECT puis INSERT, et deux blocages simultanés (deux onglets)
+      // insèrent tous les deux la ligne → erreur P2002 (500). skipDuplicates : INSERT … ON CONFLICT DO NOTHING.
+      this.prisma.block.createMany({ data: [{ blockerId: userId, blockedId: otherId }], skipDuplicates: true }),
     ]);
     this.presence.notify([userId, otherId]);
   }
