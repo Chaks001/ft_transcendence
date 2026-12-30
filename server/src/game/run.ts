@@ -140,7 +140,8 @@ export class Run {
   vote(playerId: string, choice: number, now: number): string | null {
     const player = this.players.get(playerId);
     if (!player) return "Vous n'êtes pas dans ce groupe.";
-    if (this.phase !== 'question') return 'Trop tard pour voter.';
+    // Le temps compte, pas seulement la phase : elle ne change qu'au tour de boucle suivant (jusqu'à 100 ms plus tard).
+    if (this.phase !== 'question' || now >= this.phaseEnd) return 'Trop tard pour voter.';
     if (!Number.isInteger(choice) || choice < 0 || choice >= this.question!.choices.length) return 'Réponse invalide.';
     if (this.removed.includes(choice)) return 'Le Mage a retiré cette réponse.';
     player.vote = choice;
@@ -155,6 +156,8 @@ export class Run {
     if (!player) return "Vous n'êtes pas dans ce groupe.";
     if (player.powerUsed) return 'Vous avez déjà utilisé votre pouvoir.';
     if (this.phase !== 'question') return 'Le pouvoir se lance pendant une question.';
+    // Sinon une Feinte lancée juste après la fin du temps relançait 20 s de question.
+    if (now >= this.phaseEnd) return 'Trop tard : le temps est écoulé.';
     const question = this.question!;
     switch (player.hero) {
       case 'wizard': {

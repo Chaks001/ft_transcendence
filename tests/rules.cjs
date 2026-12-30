@@ -234,6 +234,19 @@ test('la question se termine plus tôt quand tous les joueurs présents ont vot�
   assert.ok(clock.now - start <= shared.ALL_VOTED_MS + 100, 'le joueur coupé ne bloque pas la question');
 });
 
+test('temps écoulé : vote et pouvoir refusés avant même le tour de boucle suivant', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings(), [player('a'), player('b', 0, 'fighter')], 0, seededRandom(9));
+  const [run] = game.runs;
+  advance(game, clock, () => run.phase === 'question');
+  const end = run.phaseEndsAt;
+  assert.equal(game.vote('a', 0, end - 1), null, 'un vote juste avant la fin compte');
+  // La phase passe à « reveal » au tour de boucle suivant (toutes les 100 ms) : entre-temps, plus rien n'est accepté.
+  assert.notEqual(game.vote('a', 1, end + 50), null, 'vote après la fin du temps');
+  assert.notEqual(game.power('b', end + 50), null, 'Feinte après la fin du temps');
+  assert.equal(run.phaseEndsAt, end, 'la Feinte refusée ne relance pas la question');
+});
+
 /** Partie à trois arrivée devant l'ange, 2 cœurs perdus et le pouvoir de a utilisé, dont le dé tombera sur `face` (1 à 4). */
 function angelGame(face) {
   const clock = { now: 0 };
