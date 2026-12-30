@@ -218,9 +218,21 @@ export class AccountsService implements OnModuleInit {
     const type = detectImageType(data);
     if (!type) throw new AccountError('L’avatar doit être une image PNG, JPEG ou WebP.');
     const avatar = await saveAvatar(user.id, data, type);
-    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { avatar } });
+    // L'ancienne image n'est remplacée que si personne ne l'a changée entre-temps (deux envois au même moment) ;
+    // sinon, ou si la base est en panne, la nouvelle image est effacée : aucun fichier ne reste orphelin sur le disque.
+    let count: number;
+    try {
+      ({ count } = await this.prisma.user.updateMany({ where: { id: user.id, avatar: user.avatar }, data: { avatar } }));
+    } catch (e) {
+      await deleteAvatar(avatar);
+      throw e;
+    }
+    if (count === 0) {
+      await deleteAvatar(avatar);
+      throw new AccountError('Votre avatar vient de changer. Réessayez.');
+    }
     await deleteAvatar(user.avatar);
-    return updated;
+    return this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
   }
 
   /**
