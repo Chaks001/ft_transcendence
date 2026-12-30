@@ -53,15 +53,15 @@ export function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/**
- * Hook React : le composant se redessine seulement quand la partie choisie de l'état change.
- * Le sélecteur doit renvoyer une valeur déjà présente dans l'état (ou un nombre, un texte…), pas un nouvel objet.
- */
 /** Le groupe du joueur a-t-il gagné la partie terminée ? */
 export function hasWon(result: GameResult, playerId: string | null): boolean {
   return result.winner === result.players.find((p) => p.id === playerId)?.team;
 }
 
+/**
+ * Hook React : le composant se redessine seulement quand la partie choisie de l'état change.
+ * Le sélecteur doit renvoyer une valeur déjà présente dans l'état (ou un nombre, un texte…), pas un nouvel objet.
+ */
 export function useStore<T>(selector: (s: ClientState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
