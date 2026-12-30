@@ -105,7 +105,18 @@ export class Game {
 
   /** Fait avancer la partie. Renvoie vrai s'il y a du nouveau à envoyer aux joueurs. */
   tick(now: number): boolean {
-    for (const run of this.runs) run.tick(now);
+    if (this.runs.length < 2) for (const run of this.runs) run.tick(now);
+    else {
+      // Course : les étapes des deux groupes se terminent dans l'ordre du temps, et l'arrivée est vérifiée après
+      // chacune. Sinon, deux groupes qui battent l'Archimage dans le même tour de boucle (100 ms) gagnaient
+      // tous les deux, et le premier groupe était toujours déclaré vainqueur.
+      for (;;) {
+        const due = this.runs.filter((run) => !run.done && now >= run.phaseEndsAt);
+        if (due.length === 0) break;
+        due.sort((a, b) => a.phaseEndsAt - b.phaseEndsAt)[0].advanceOnce(now);
+        this.checkRace(now);
+      }
+    }
     this.checkRace(now);
     if (!this.result && this.runs.every((run) => run.done)) this.result = this.makeResult(now);
     return this.takeChanged();

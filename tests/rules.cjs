@@ -318,6 +318,23 @@ test("course : les deux groupes ont les mêmes questions ; le premier à finir g
   assert.equal(game.result.teams[1].victory, null);
 });
 
+test('course : deux groupes qui battent l’Archimage dans le même tour de boucle → un seul vainqueur, le premier', () => {
+  const clock = { now: 0 };
+  const game = new Game(settings('race'), [player('a', 0), player('b', 1)], 0, seededRandom(11));
+  const [lions, dragons] = game.runs;
+  const waiting = (run, id) => run.phase === 'question' && run.players.get(id).vote === null;
+  // Les deux groupes répondent juste à tout ; les Dragons votent toujours 40 ms avant les Lions,
+  // dans le même tour de boucle de 100 ms (votes à +30 et +70 ms).
+  while (!game.result) {
+    advance(game, clock, () => game.result || waiting(lions, 'a') || waiting(dragons, 'b'));
+    if (game.result) break;
+    if (waiting(dragons, 'b')) game.vote('b', correctOf(dragons), clock.now + 30);
+    if (waiting(lions, 'a')) game.vote('a', correctOf(lions), clock.now + 70);
+  }
+  assert.equal(game.result.winner, 1);
+  assert.deepEqual(game.result.teams.map((t) => [t.won, t.victory]), [[false, null], [true, 'boss']]);
+});
+
 test('course : si les rivaux tombent, la victoire ne parle pas de l’Archimage', () => {
   const clock = { now: 0 };
   const game = new Game(settings('race'), [player('a', 0), player('b', 1)], 0, seededRandom(11));

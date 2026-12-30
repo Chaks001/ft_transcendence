@@ -125,6 +125,11 @@ export class Run {
     this.enterStep(now);
   }
 
+  /** Heure de fin prévue de l'étape en cours. */
+  get phaseEndsAt(): number {
+    return this.phaseEnd;
+  }
+
   get finished(): boolean {
     return this.phase === 'won' || this.phase === 'lost';
   }
@@ -227,7 +232,14 @@ export class Run {
 
   tick(now: number) {
     // Une boucle : un long retard (serveur en pause) peut faire passer plusieurs étapes d'un coup.
-    while (!this.done && now >= this.phaseEnd) this.endPhase(now);
+    while (this.advanceOnce(now));
+  }
+
+  /** Termine l'étape en cours si son heure est passée. Renvoie vrai si c'est fait. */
+  advanceOnce(now: number): boolean {
+    if (this.done || now < this.phaseEnd) return false;
+    this.endPhase(now);
+    return true;
   }
 
   private setPhase(phase: Phase, now: number) {
