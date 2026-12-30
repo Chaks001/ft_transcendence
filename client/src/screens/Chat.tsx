@@ -260,7 +260,8 @@ function ConversationView({ friend }: { friend: Friend }) {
         {!conversation || (conversation.loading && messages.length === 0) ? (
           <p className="m-auto text-parchment/70">Chargement…</p>
         ) : messages.length === 0 ? (
-          <p className="m-auto text-center text-parchment/70">Pas encore de message. Dites bonjour à {friend.username} !</p>
+          // Après un échec, on ne sait pas s'il y a des messages : seule l'erreur est affichée.
+          !conversation.error && <p className="m-auto text-center text-parchment/70">Pas encore de message. Dites bonjour à {friend.username} !</p>
         ) : (
           messages.map((message) => (
             <Bubble key={message.id} message={message} mine={message.from !== friend.id} friend={friend} seen={message.id === lastSeen} myName={me?.username ?? ''} />
