@@ -159,6 +159,11 @@ export class AccountsService implements OnModuleInit {
         return await this.prisma.user.create({ data: { email, username, usernameKey, fortyTwoId: profile.id } });
       } catch (e) {
         if (!isUniqueViolation(e)) throw e;
+        // Deux retours de l'intra au même moment (deux onglets) : l'autre vient de créer ce compte. On le connecte,
+        // au lieu de croire que le pseudo est pris et d'essayer 100 pseudos pour rien.
+        const created = await this.prisma.user.findUnique({ where: { fortyTwoId: profile.id } });
+        if (created) return created;
+        if (await this.prisma.user.findUnique({ where: { email } })) throw new AccountError('email-pris');
       }
     }
     throw new Error('intra 42 : aucun pseudo libre');
