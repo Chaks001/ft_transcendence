@@ -55,6 +55,14 @@ export async function loadFriends() {
 // ---------- Actions (chacune renvoie le message d'erreur à afficher, ou null) ----------
 
 export const sendRequest = (username: string) => act('/api/friends', 'POST', { username });
+/** Comme sendRequest, mais dit aussi si vous êtes devenus amis : si ce joueur nous avait déjà demandé, le serveur accepte tout de suite. */
+export async function addFriend(username: string): Promise<{ problem: string | null; nowFriends: boolean }> {
+  const reply = await send('/api/friends', 'POST', { username });
+  if (typeof reply === 'string') return { problem: reply, nowFriends: false };
+  // La réponse donne la liste à jour (pseudo sans tenir compte des majuscules, comme le serveur).
+  const key = username.toLowerCase();
+  return { problem: null, nowFriends: reply.friends.some((f) => f.username.toLowerCase() === key) };
+}
 export const acceptRequest = (userId: number) => act(`/api/friends/${userId}/accept`, 'POST');
 /** Retire un ami, refuse sa demande ou annule la nôtre. */
 export const removeFriend = (userId: number) => act(`/api/friends/${userId}`, 'DELETE');
@@ -62,6 +70,12 @@ export const blockPlayer = (userId: number) => act(`/api/friends/${userId}/block
 export const unblockPlayer = (userId: number) => act(`/api/friends/${userId}/block`, 'DELETE');
 
 async function act(path: string, method: string, body?: object): Promise<string | null> {
+  const reply = await send(path, method, body);
+  return typeof reply === 'string' ? reply : null;
+}
+
+/** Envoie une action. Renvoie la liste à jour, ou le message d'erreur à afficher. */
+async function send(path: string, method: string, body?: object): Promise<FriendsList | string> {
   const init: RequestInit = { method };
   if (body) {
     init.headers = { 'Content-Type': 'application/json' };
@@ -73,7 +87,7 @@ async function act(path: string, method: string, body?: object): Promise<string 
   if (reply === null) return 'Le serveur ne répond pas.';
   if (!reply.ok) return reply.error;
   if (mine === latest) setList(reply.friends);
-  return null;
+  return reply.friends;
 }
 
 /** Appel à l'API des amis. null : pas de réponse (réseau, serveur en panne). */

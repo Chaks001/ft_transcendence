@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { NAME_MAX_LENGTH, type PublicUser } from '@quiz/shared';
 import { openPlayer } from '../net/account';
 import { openChat } from '../net/chat';
-import { acceptRequest, loadFriends, removeFriend, sendRequest, unblockPlayer, useFriends, useFriendsFailed } from '../net/friends';
+import { acceptRequest, addFriend, loadFriends, removeFriend, unblockPlayer, useFriends, useFriendsFailed } from '../net/friends';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
@@ -30,10 +30,11 @@ export default function Friends() {
     const name = username.trim().normalize('NFC');
     act(async () => {
       if (!name) return 'Entrez le pseudo d’un joueur.';
-      const problem = await sendRequest(name);
+      const { problem, nowFriends } = await addFriend(name);
       if (!problem) {
         setUsername('');
-        setDone(`Demande envoyée à ${name}.`);
+        // Si ce joueur nous avait déjà demandé, le serveur a accepté tout de suite.
+        setDone(nowFriends ? `${name} et vous êtes maintenant amis.` : `Demande envoyée à ${name}.`);
       }
       return problem;
     });
