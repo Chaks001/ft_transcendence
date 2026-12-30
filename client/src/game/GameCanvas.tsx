@@ -21,6 +21,9 @@ export default function GameCanvas({ team, primary }: { team: number; primary: b
         backgroundColor: '#0c0a10',
         scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
         audio: { noAudio: true },
+        // Le couloir ne se joue pas à la souris ni au doigt. Sans cela, Phaser annule le toucher sur le canevas :
+        // sur un téléphone, glisser le doigt sur le couloir ne faisait pas défiler la page.
+        input: { keyboard: false, mouse: false, touch: false, gamepad: false },
         banner: false,
         scene: new CorridorScene(team, primary),
       });
