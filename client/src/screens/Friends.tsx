@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { NAME_MAX_LENGTH, type PublicUser } from '@quiz/shared';
 import { openPlayer } from '../net/account';
 import { openChat } from '../net/chat';
-import { acceptRequest, removeFriend, sendRequest, unblockPlayer, useFriends } from '../net/friends';
+import { acceptRequest, addFriend, loadFriends, removeFriend, unblockPlayer, useFriends, useFriendsFailed } from '../net/friends';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
@@ -27,19 +27,20 @@ export default function Friends() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const name = username.trim();
+    const name = username.trim().normalize('NFC');
     act(async () => {
       if (!name) return 'Entrez le pseudo d’un joueur.';
-      const problem = await sendRequest(name);
+      const { problem, nowFriends } = await addFriend(name);
       if (!problem) {
         setUsername('');
-        setDone(`Demande envoyée à ${name}.`);
+        // Si ce joueur nous avait déjà demandé, le serveur a accepté tout de suite.
+        setDone(nowFriends ? `${name} et vous êtes maintenant amis.` : `Demande envoyée à ${name}.`);
       }
       return problem;
     });
   }
 
-  if (!list) return <p className="panel p-6">Chargement des amis…</p>;
+  if (!list) return <FriendsLoading className="panel p-6" />;
   const online = list.friends.filter((f) => f.online).length;
 
   return (
@@ -96,7 +97,13 @@ export default function Friends() {
           <Row key={friend.id} user={friend} online={friend.online}>
             {confirming !== friend.id && (
               <Button className={SMALL} onClick={() => openChat(friend.id)}>
-                Message{friend.unread > 0 && <span className="ml-1 bg-blood-500 px-1 text-parchment">{friend.unread}</span>}
+                Message
+                {friend.unread > 0 && (
+                  <span className="ml-1 bg-blood-500 px-1 text-parchment">
+                    {friend.unread}
+                    <span className="sr-only"> non lu{friend.unread > 1 ? 's' : ''}</span>
+                  </span>
+                )}
               </Button>
             )}
             {confirming === friend.id ? (
@@ -177,7 +184,7 @@ function Row({ user, online, children }: { user: PublicUser; online?: boolean; c
 }
 
 /** Avatar et pseudo d'un joueur ; un clic ouvre son profil. */
-export function PlayerName({ user }: { user: PublicUser }) {
+function PlayerName({ user }: { user: PublicUser }) {
   return (
     <button type="button" onClick={() => openPlayer(user.id)} className="flex min-w-0 items-center gap-2 text-left font-semibold hover:text-gold-300 hover:underline">
       <Avatar me={user} size={36} />
@@ -193,5 +200,19 @@ export function Presence({ online }: { online: boolean }) {
       <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 border border-ink ${online ? 'bg-emerald-400' : 'bg-stone-500'}`} />
       {online ? 'En ligne' : 'Hors ligne'}
     </span>
+  );
+}
+
+/** En attendant la liste d'amis : « Chargement… », ou l'échec avec un bouton pour réessayer. */
+export function FriendsLoading({ className }: { className: string }) {
+  const failed = useFriendsFailed();
+  if (!failed) return <p className={className}>Chargement des amis…</p>;
+  return (
+    <div className={`flex flex-col items-start gap-2 ${className}`}>
+      <ErrorMessage error="Impossible de charger vos amis." />
+      <Button variant="secondary" className="px-2 py-1 text-sm" onClick={() => void loadFriends()}>
+        Réessayer
+      </Button>
+    </div>
   );
 }

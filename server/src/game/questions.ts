@@ -23,7 +23,7 @@ interface QuestionEntry {
   correct: string;
   /** 3 mauvaises réponses, ou 1 seule pour une question à deux choix (Vrai/Faux…). */
   wrong: string[];
-  /** Image facultative, rangée dans client/public/assets/quiz/ (exemple : « beurk/wombat.webp »). */
+  /** Image facultative, rangée dans client/public/assets/quiz/ (exemple : « beurk/wombat.jpg »). */
   image?: string;
 }
 
@@ -39,6 +39,9 @@ export interface Question {
 
 const DIFFICULTY_IDS: readonly string[] = DIFFICULTIES.map((d) => d.id);
 const IMAGE_PATTERN = /^[a-z0-9-]+\/[a-z0-9-]+\.(webp|jpg|png)$/;
+/** Les seules clés permises dans une question : une clé mal écrite (« imgae ») serait sinon ignorée sans rien dire. */
+const ENTRY_KEYS: readonly string[] = ['difficulty', 'question', 'correct', 'wrong', 'image'];
+const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
 /** La paire de réponses permise qui contient ces deux réponses, dans le bon ordre (ou undefined). */
 function twoChoicePair(answers: string[]): readonly string[] | undefined {
@@ -49,12 +52,17 @@ function twoChoicePair(answers: string[]): readonly string[] | undefined {
 function checkQuestions(category: CategoryId, entries: unknown): QuestionEntry[] {
   const file = `quiz/questions/${category}.json`;
   if (!Array.isArray(entries) || entries.length === 0) throw new Error(`${file} doit contenir un tableau de questions.`);
-  return entries.map((entry: Partial<QuestionEntry>, index) => {
+  return entries.map((raw: unknown, index) => {
     const where = `${file}, question ${index + 1}`;
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error(`${where} : une question doit être un objet { … }.`);
+    const unknownKey = Object.keys(raw).find((key) => !ENTRY_KEYS.includes(key));
+    if (unknownKey) throw new Error(`${where} : clé inconnue « ${unknownKey} » (permises : ${ENTRY_KEYS.join(', ')}).`);
+    const entry = raw as Partial<QuestionEntry>;
     if (!DIFFICULTY_IDS.includes(entry.difficulty ?? '')) throw new Error(`${where} : difficulté inconnue « ${entry.difficulty} ».`);
-    if (typeof entry.question !== 'string' || typeof entry.correct !== 'string') throw new Error(`${where} : texte manquant.`);
+    if (!isText(entry.question) || !isText(entry.correct)) throw new Error(`${where} : texte manquant.`);
     if (!Array.isArray(entry.wrong) || (entry.wrong.length !== 1 && entry.wrong.length !== MAX_CHOICES - 1))
       throw new Error(`${where} : il faut 1 ou ${MAX_CHOICES - 1} mauvaises réponses.`);
+    if (!entry.wrong.every(isText)) throw new Error(`${where} : une mauvaise réponse est vide ou n’est pas un texte.`);
     const answers = [entry.correct, ...entry.wrong];
     if (new Set(answers).size !== answers.length) throw new Error(`${where} : deux réponses identiques.`);
     if (answers.length === 2 && !twoChoicePair(answers))

@@ -125,6 +125,11 @@ export class Run {
     this.enterStep(now);
   }
 
+  /** Heure de fin prévue de l'étape en cours. */
+  get phaseEndsAt(): number {
+    return this.phaseEnd;
+  }
+
   get finished(): boolean {
     return this.phase === 'won' || this.phase === 'lost';
   }
@@ -135,9 +140,11 @@ export class Run {
   vote(playerId: string, choice: number, now: number): string | null {
     const player = this.players.get(playerId);
     if (!player) return "Vous n'êtes pas dans ce groupe.";
-    if (this.phase !== 'question') return 'Trop tard pour voter.';
+    // Le temps compte, pas seulement la phase : elle ne change qu'au tour de boucle suivant (jusqu'à 100 ms plus tard).
+    if (this.phase !== 'question' || now >= this.phaseEnd) return 'Trop tard pour voter.';
     if (!Number.isInteger(choice) || choice < 0 || choice >= this.question!.choices.length) return 'Réponse invalide.';
     if (this.removed.includes(choice)) return 'Le Mage a retiré cette réponse.';
+    if (player.vote === choice) return null; // Même vote : rien ne change, rien à renvoyer.
     player.vote = choice;
     this.changed = true;
     this.endEarlyIfAllVoted(now);
@@ -150,6 +157,8 @@ export class Run {
     if (!player) return "Vous n'êtes pas dans ce groupe.";
     if (player.powerUsed) return 'Vous avez déjà utilisé votre pouvoir.';
     if (this.phase !== 'question') return 'Le pouvoir se lance pendant une question.';
+    // Sinon une Feinte lancée juste après la fin du temps relançait 20 s de question.
+    if (now >= this.phaseEnd) return 'Trop tard : le temps est écoulé.';
     const question = this.question!;
     switch (player.hero) {
       case 'wizard': {
@@ -196,7 +205,7 @@ export class Run {
     this.players.delete(playerId);
     this.left.push(player);
     this.changed = true;
-    if (this.players.size === 0 && !this.finished) this.setPhase('lost', now);
+    if (this.players.size === 0) this.setPhase('lost', now);
     else this.endEarlyIfAllVoted(now);
   }
 
@@ -227,7 +236,14 @@ export class Run {
 
   tick(now: number) {
     // Une boucle : un long retard (serveur en pause) peut faire passer plusieurs étapes d'un coup.
-    while (!this.done && now >= this.phaseEnd) this.endPhase(now);
+    while (this.advanceOnce(now));
+  }
+
+  /** Termine l'étape en cours si son heure est passée. Renvoie vrai si c'est fait. */
+  advanceOnce(now: number): boolean {
+    if (this.done || now < this.phaseEnd) return false;
+    this.endPhase(now);
+    return true;
   }
 
   private setPhase(phase: Phase, now: number) {

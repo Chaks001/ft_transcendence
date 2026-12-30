@@ -1,10 +1,17 @@
 // Test de bout en bout par le réseau : salon, réglages, course à deux groupes, votes, reconnexion, fin de partie.
 // Lancement : serveur démarré, puis `npm run test:e2e` (autre adresse : variable SERVER_URL).
 
-const { check, connect, finish, until, wait } = require('./helpers.cjs');
+const { randomUUID } = require('node:crypto');
+const { SERVER_URL, account, check, connect, finish, until, wait } = require('./helpers.cjs');
+
+// Pseudos d'invités uniques : un vrai compte « Lancelot » créé à la main ne fausse pas la vérification du classement.
+const LANCELOT = `Lancelot${randomUUID().slice(0, 4)}`;
+const GUENIEVRE = `Guenièvre${randomUUID().slice(0, 4)}`;
 
 async function main() {
-  const host = connect();
+  // L'hôte joue avec un compte : sa partie doit être enregistrée dans ses statistiques (les deux autres sont invités).
+  const arthur = await account('Arthur');
+  const host = connect(undefined, arthur.cookie);
   const guest = connect();
   const third = connect();
   check('connexion des trois joueurs', await until(() => host.id && guest.id && third.id));
@@ -15,9 +22,9 @@ async function main() {
   await until(() => host.lobby);
   const { code } = host.lobby;
   check('code à 4 lettres', /^[A-Z]{4}$/.test(code));
-  check('mauvais code refusé', (await guest.ask('lobby:join', { name: 'Lancelot', code: 'ZZZZ' })).ok === false);
-  check('un invité rejoint', (await guest.ask('lobby:join', { name: 'Lancelot', code: code.toLowerCase() })).ok);
-  check('un troisième rejoint', (await third.ask('lobby:join', { name: 'Guenièvre', code })).ok);
+  check('mauvais code refusé', (await guest.ask('lobby:join', { name: LANCELOT, code: 'ZZZZ' })).ok === false);
+  check('un invité rejoint', (await guest.ask('lobby:join', { name: LANCELOT, code: code.toLowerCase() })).ok);
+  check('un troisième rejoint', (await third.ask('lobby:join', { name: GUENIEVRE, code })).ok);
   await until(() => host.lobby.players.length === 3);
 
   check("seul l'hôte change les réglages", (await guest.ask('lobby:setSettings', { ...host.lobby.settings, difficulty: 'hard' })).ok === false);
@@ -82,6 +89,21 @@ async function main() {
   check('le joueur parti revient à l’accueil', third.lobby === null);
   check('retour au salon après la partie', await until(() => host.lobby.status === 'lobby'));
   check('on peut rejouer', (await host.ask('lobby:setSettings', { mode: 'coop', length: 'challenge', categories: ['morts'], difficulty: 'normal' })).ok);
+
+  // ---------- Statistiques du compte de l'hôte ----------
+  // La partie est enregistrée en arrière-plan : on relit les statistiques jusqu'à 3 s, sans compter sur un délai fixe.
+  let stats;
+  for (const end = Date.now() + 3000; Date.now() < end; await wait(100)) {
+    stats = await arthur.api('/api/stats/me');
+    if (stats.ok && stats.stats.games > 0) break;
+  }
+  check('partie enregistrée pour le compte : 1 partie, 1 victoire', stats.ok && stats.stats.games === 1 && stats.stats.wins === 1);
+  check('le compte a une place au classement', stats.ok && Number.isInteger(stats.stats.rank));
+  const [last] = stats.ok ? stats.history : [];
+  check('historique : course gagnée, 1 vote', last && last.mode === 'race' && last.won && last.answered === 1);
+  check('historique : les invités y figurent par leur pseudo', last && last.teammates.includes(LANCELOT) && last.opponents.includes(GUENIEVRE));
+  const board = await (await fetch(`${SERVER_URL}/api/stats/leaderboard?by=wins`)).json();
+  check('classement : les invités n’y sont pas', board.ok && board.leaderboard.entries.length > 0 && !board.leaderboard.entries.some((e) => [LANCELOT, GUENIEVRE].includes(e.username)));
 
   for (const p of [host, back, third]) p.socket.disconnect();
   finish();

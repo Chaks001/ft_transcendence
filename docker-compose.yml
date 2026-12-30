@@ -48,9 +48,10 @@ services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      # « :? » : sans ces valeurs dans .env, docker compose s'arrête avec ce message, au lieu d'une base mal configurée.
+      POSTGRES_USER: ${POSTGRES_USER:?définir POSTGRES_USER dans .env (voir .env.example)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env (voir .env.example)}
+      POSTGRES_DB: ${POSTGRES_DB:?définir POSTGRES_DB dans .env (voir .env.example)}
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:

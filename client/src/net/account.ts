@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import type { AccountReply, AuthProviders, HeroId, LoginBody, Me, SignupBody } from '@quiz/shared';
 import { socket } from './socket';
+import { getState, subscribe as subscribeGame } from './store';
 
 /** Écran du compte ouvert à la place de l'accueil, ou null. */
 export type AccountPage = 'login' | 'signup' | 'profile' | 'leaderboard' | 'friends' | 'player';
@@ -80,6 +81,8 @@ export async function loadAccount() {
     window.history.replaceState(null, '', url);
     const notice = RETURN_NOTICES[code];
     if (notice) setAccount({ notice, page: notice.error ? 'login' : null });
+    // Retour de l'intra 42, connecté : les autres onglets doivent le savoir aussi (comme après login / signup).
+    if (code === '42-ok') otherTabs?.postMessage('compte');
   }
 
   const [reply, providers] = await Promise.all([call('/api/auth/me'), getJson<AuthProviders>('/api/auth/providers')]);
@@ -99,16 +102,67 @@ export const logout = () => reconnectAfter(send('/api/auth/logout', 'POST', {}, 
  */
 async function reconnectAfter(action: Promise<string | null>): Promise<string | null> {
   const error = await action;
-  if (!error && socket.connected) socket.disconnect().connect();
+  if (!error) {
+    if (socket.connected) socket.disconnect().connect();
+    otherTabs?.postMessage('compte');
+  }
   return error;
 }
-export const rename = (username: string) => send('/api/users/me', 'PATCH', { username });
-export const chooseHero = (hero: HeroId) => send('/api/users/me/hero', 'PUT', { hero });
+
+/** Le compte a changé dans un autre onglet pendant un salon : la connexion sera rouverte à la sortie du salon. */
+let reconnectAfterLobby = false;
+
+/** Rouvre la connexion au jeu pour qu'il relise le cookie, sauf dans un salon : ce sera alors à la sortie. */
+function reconnectWhenFree() {
+  if (getState().lobby !== null) {
+    reconnectAfterLobby = true;
+    return;
+  }
+  reconnectAfterLobby = false;
+  if (socket.connected) socket.disconnect().connect();
+}
+
+subscribeGame(() => {
+  // Sortie du salon (ou fin de la partie et retour à l'accueil) : la connexion relit enfin le bon compte.
+  if (reconnectAfterLobby && getState().lobby === null) reconnectWhenFree();
+});
+
+/**
+ * Les onglets partagent le cookie de session. Deux messages :
+ * - « compte » (connexion, inscription, déconnexion, retour de 42) : les autres onglets relisent le compte et rouvrent
+ *   leur connexion. Pendant un salon ou une partie, la connexion n'est rouverte qu'à la sortie du salon : avant,
+ *   elle ne l'était jamais, et l'onglet restait « en ligne » au nom d'un compte déconnecté.
+ * - « profil » (pseudo, avatar, héros) : ils relisent seulement le compte. Sinon ils gardaient l'adresse d'un avatar
+ *   déjà effacé (erreur 404 dans la console).
+ * null si le navigateur refuse le canal.
+ */
+const otherTabs = (() => {
+  try {
+    const channel = new BroadcastChannel('quiz-compte');
+    channel.onmessage = (event: MessageEvent) => {
+      void loadAccount();
+      if (event.data === 'compte') reconnectWhenFree();
+    };
+    return channel;
+  } catch {
+    return null;
+  }
+})();
+
+/** Après un changement de profil réussi, les autres onglets relisent le compte. */
+async function tellOtherTabs(action: Promise<string | null>): Promise<string | null> {
+  const error = await action;
+  if (!error) otherTabs?.postMessage('profil');
+  return error;
+}
+
+export const rename = (username: string) => tellOtherTabs(send('/api/users/me', 'PATCH', { username }));
+export const chooseHero = (hero: HeroId) => tellOtherTabs(send('/api/users/me/hero', 'PUT', { hero }));
 
 export function uploadAvatar(file: File) {
   const form = new FormData();
   form.append('avatar', file);
-  return apply(call('/api/users/me/avatar', { method: 'PUT', body: form }));
+  return tellOtherTabs(apply(call('/api/users/me/avatar', { method: 'PUT', body: form })));
 }
 
 /** Envoie du JSON ; si c'est accepté, garde le compte reçu et ouvre `nextPage` (undefined : on reste sur la page). */

@@ -7,6 +7,7 @@ import {
   CODE_LENGTH,
   DIFFICULTIES,
   HEROES,
+  isHero,
   GAME_LENGTHS,
   MAX_TEAM_SIZE,
   NAME_PATTERN,
@@ -28,6 +29,8 @@ const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const LOBBY_GRACE_MS = 5000;
 /** La partie avance 10 fois par seconde (les étapes durent plusieurs secondes : c'est bien assez). */
 const TICK_MS = 100;
+/** Écart minimal entre deux envois de la partie déclenchés par les joueurs (le reste attend le tour de boucle). */
+const MIN_SEND_GAP_MS = 50;
 
 /**
  * Héros pour `player` dans le groupe `team` : le sien s'il n'est pas déjà pris par un autre membre du groupe,
@@ -40,6 +43,11 @@ function freeHero(lobby: Lobby, team: TeamId, player: LobbyPlayer | null): HeroI
   return HEROES.find((h) => !taken.includes(h)) ?? HEROES[0];
 }
 
+/** Refus d'un code de salon inconnu (la passerelle compte ces refus pour limiter les essais). */
+export const UNKNOWN_CODE = 'Aucun salon avec ce code.';
+/** Refus d'une action de salon ou de partie quand le joueur n'est dans aucun salon. */
+const NOT_IN_LOBBY = 'Vous n’êtes dans aucun salon.';
+
 /** Demande refusée : le message est affiché au joueur. */
 export class GameError extends Error {}
 
@@ -49,6 +57,8 @@ export class LobbiesService {
 
   constructor(private readonly stats: StatsService) {}
   private readonly sessions = new Map<string, Session>();
+  /** Heure du dernier envoi de la partie, par salon. */
+  private readonly lastSent = new WeakMap<Lobby, number>();
   private readonly lobbies = new Map<string, Lobby>();
   private gamesStarted = 0;
 
@@ -100,7 +110,14 @@ export class LobbiesService {
 
   private leaveLater(session: Session, delayMs: number) {
     clearTimeout(session.leaveTimer);
-    session.leaveTimer = setTimeout(() => this.leave(session), delayMs);
+    // Comme la boucle de jeu : une erreur dans un minuteur arrêterait tout le serveur, donc toutes les parties.
+    session.leaveTimer = setTimeout(() => {
+      try {
+        this.leave(session);
+      } catch (error) {
+        this.logger.error('Départ du joueur en échec', error instanceof Error ? error.stack : error);
+      }
+    }, delayMs);
   }
 
   // ---------- Salon ----------
@@ -132,14 +149,15 @@ export class LobbiesService {
 
   join(session: Session, name: string, code: string) {
     const lobby = this.lobbies.get(code.trim().toUpperCase());
-    if (!lobby || lobby.solo) throw new GameError('Aucun salon avec ce code.');
+    if (!lobby || lobby.solo) throw new GameError(UNKNOWN_CODE);
     if (lobby.game) throw new GameError('La partie a déjà commencé.');
     this.addPlayer(lobby, session, name);
   }
 
   private addPlayer(lobby: Lobby, session: Session, rawName: string) {
     if (session.lobby) throw new GameError('Vous êtes déjà dans un salon.');
-    const name = rawName.trim();
+    // NFC, comme les comptes : un « é » écrit en deux caractères (e + accent) devient un seul et passe la règle.
+    const name = rawName.trim().normalize('NFC');
     if (!NAME_PATTERN.test(name)) throw new GameError(NAME_RULE);
     // En course, le nouveau venu rejoint le groupe le moins nombreux.
     const team: TeamId = lobby.settings.mode === 'race' && teamSize(lobby, 1) < teamSize(lobby, 0) ? 1 : 0;
@@ -153,9 +171,9 @@ export class LobbiesService {
   }
 
   /** Un héros n'est pris qu'une fois par groupe : chacun a son pouvoir. Reprendre le sien ne change rien. */
-  setHero(session: Session, hero: HeroId) {
+  setHero(session: Session, hero: unknown) {
     const { lobby, player } = this.waitingPlayer(session);
-    if (!HEROES.includes(hero)) throw new GameError('Héros inconnu.');
+    if (!isHero(hero)) throw new GameError('Héros inconnu.');
     if (player.hero === hero) return;
     const owner = [...lobby.players.values()].find((p) => p !== player && p.team === player.team && p.hero === hero);
     if (owner) throw new GameError(`${owner.name} a déjà pris ce héros.`);
@@ -272,10 +290,15 @@ export class LobbiesService {
   /** Action d'un joueur pendant la partie : refusée avec son message d'erreur, ou envoyée à tous aussitôt. */
   private play(session: Session, act: (game: Game, now: number) => string | null) {
     const game = session.lobby?.game;
-    if (!game) throw new GameError('La partie est terminée.');
-    const error = act(game, Date.now());
+    // Pas de partie : soit le joueur n'est dans aucun salon, soit la partie n'a pas commencé ou vient de finir.
+    if (!game) throw new GameError(session.lobby ? 'Aucune partie en cours.' : NOT_IN_LOBBY);
+    const now = Date.now();
+    const error = act(game, now);
     if (error) throw new GameError(error);
-    this.sendGame(session.lobby!);
+    // Envoyé tout de suite, sauf juste après un autre envoi : le tour de boucle suivant (100 ms au plus) s'en charge.
+    // Sinon, un script qui change de vote en boucle faisait envoyer tout l'état (5 Ko) à chaque joueur, à chaque message.
+    const lobby = session.lobby!;
+    if (game.changed && now - (this.lastSent.get(lobby) ?? 0) >= MIN_SEND_GAP_MS) this.sendGame(lobby);
   }
 
   private tick(lobby: Lobby, game: Game) {
@@ -304,6 +327,7 @@ export class LobbiesService {
     if (!game) return;
     game.takeChanged(); // Déjà envoyé : le prochain tour de boucle n'a pas à le renvoyer.
     const now = Date.now();
+    this.lastSent.set(lobby, now);
     for (const socket of socketsOf(lobby)) {
       const view = game.viewFor(socket.data.session.playerId, now);
       if (view) socket.emit('game:state', view);
@@ -320,7 +344,7 @@ export class LobbiesService {
   /** Le salon de ce joueur, si la partie n'a pas commencé. */
   private waitingPlayer(session: Session) {
     const { lobby } = session;
-    if (!lobby) throw new GameError("Vous n'êtes dans aucun salon.");
+    if (!lobby) throw new GameError(NOT_IN_LOBBY);
     if (lobby.game) throw new GameError('La partie est en cours.');
     return { lobby, player: lobby.players.get(session)! };
   }

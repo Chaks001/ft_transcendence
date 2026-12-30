@@ -71,18 +71,33 @@ async function main() {
   r = await alice.api('/api/friends', 'POST', { username: carol.username });
   check('Alice demande Carol, qui l’avait déjà demandée : amies tout de suite', r.ok && r.friends.friends.some((f) => f.id === carol.id));
 
+  // ---------- Demandes croisées au même moment : un seul lien, accepté ----------
+  // (avant : souvent deux demandes en attente, une dans chaque sens)
+  let crossedOk = true;
+  for (let round = 0; round < 4; round++) {
+    const [dave, erin] = await Promise.all([account('Dave'), account('Erin')]);
+    await Promise.all([dave.api('/api/friends', 'POST', { username: erin.username }), erin.api('/api/friends', 'POST', { username: dave.username })]);
+    const [d, e] = await Promise.all([dave.api('/api/friends'), erin.api('/api/friends')]);
+    const clean = (list, other) => list.friends.some((f) => f.id === other.id) && list.sent.length === 0 && list.received.length === 0;
+    if (!(d.ok && e.ok && clean(d.friends, erin) && clean(e.friends, dave))) crossedOk = false;
+  }
+  check('demandes croisées au même moment : amis, sans demande en attente (4 essais)', crossedOk);
+
   // ---------- Profil public ----------
   r = await (await fetch(`${SERVER_URL}/api/players/${bob.id}`)).json();
   check('profil visible par un invité, sans lien', r.ok && r.profile.user.username === bob.username && r.profile.relation === null);
+  check('un invité ne voit pas si Bob est en ligne', r.ok && r.profile.online === false);
   check('profil : statistiques présentes, pas d’email', r.ok && r.profile.stats.games === 0 && !JSON.stringify(r).includes('@'));
   r = await alice.api(`/api/players/${bob.id}`);
   check('profil vu par une amie : « friend »', r.ok && r.profile.relation === 'friend' && r.profile.online === true);
   r = await carol.api(`/api/players/${bob.id}`);
-  check('profil vu par un inconnu : « none »', r.ok && r.profile.relation === 'none');
+  check('profil vu par un inconnu : « none », sans le statut en ligne', r.ok && r.profile.relation === 'none' && r.profile.online === false);
   r = await alice.api(`/api/players/${alice.id}`);
   check('son propre profil : « self »', r.ok && r.profile.relation === 'self');
   r = await alice.api('/api/players/abc');
   check('profil inexistant refusé sans erreur 500', r.ok === false);
+  r = await alice.api('/api/players/3000000000');
+  check('identifiant trop grand pour la base : refusé sans erreur 500', r.ok === false);
 
   // ---------- Retrait et refus ----------
   r = await alice.api(`/api/friends/${bob.id}`, 'DELETE');

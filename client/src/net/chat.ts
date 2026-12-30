@@ -59,7 +59,10 @@ function updateConversation(friendId: number, change: (c: Conversation) => Conve
 /** Ouvre le chat, sur la conversation de cet ami si on en donne un. */
 export function openChat(friendId?: number) {
   setChat({ open: true, friendId: friendId ?? state.friendId });
-  if (state.friendId !== null && !state.conversations[state.friendId]) void loadHistory(state.friendId);
+  if (state.friendId === null) return;
+  // Pas encore chargée, ou un chargement avait échoué : on (re)charge.
+  const conversation = state.conversations[state.friendId];
+  if (!conversation || (conversation.error && !conversation.loading)) void loadHistory(state.friendId);
 }
 
 export function closeChat() {
@@ -85,7 +88,9 @@ async function fetchHistory(friendId: number, before: number | null): Promise<Ch
 
 /** Charge les derniers messages d'une conversation. */
 async function loadHistory(friendId: number) {
-  setChat({ conversations: { ...state.conversations, [friendId]: { messages: [], more: false, loading: true, error: null } } });
+  // Les messages déjà affichés restent pendant le chargement.
+  const shown = state.conversations[friendId]?.messages ?? [];
+  setChat({ conversations: { ...state.conversations, [friendId]: { messages: shown, more: false, loading: true, error: null } } });
   const reply = await fetchHistory(friendId, null);
   updateConversation(friendId, (c) =>
     reply.ok
@@ -102,7 +107,7 @@ export async function loadOlder(friendId: number) {
   updateConversation(friendId, (c) => ({ ...c, loading: true }));
   const reply = await fetchHistory(friendId, conversation.messages[0]?.id ?? null);
   updateConversation(friendId, (c) =>
-    reply.ok ? { ...c, messages: merge(reply.messages, c.messages), more: reply.more, loading: false } : { ...c, loading: false, error: reply.error },
+    reply.ok ? { ...c, messages: merge(reply.messages, c.messages), more: reply.more, loading: false, error: null } : { ...c, loading: false, error: reply.error },
   );
 }
 

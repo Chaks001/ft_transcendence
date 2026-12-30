@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/prisma/client';
 
@@ -12,7 +12,9 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     super({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
   }
 
+  /** À l'arrêt du serveur (main.ts : enableShutdownHooks). */
   async onModuleDestroy() {
     await this.$disconnect();
+    new Logger('Base').log('Connexion à la base fermée');
   }
 }

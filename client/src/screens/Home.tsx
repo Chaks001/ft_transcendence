@@ -11,6 +11,9 @@ import Sprite from '../ui/Sprite';
 
 const NAME_KEY = 'quiz-pseudo';
 
+/** Réduction de la scène du bandeau selon la largeur de son cadre (la scène fait environ 555 px). */
+const BANNER_ZOOM = '@max-[560px]:[zoom:0.85] @max-[475px]:[zoom:0.6] @max-[335px]:[zoom:0.5]';
+
 const RULES = [
   { title: 'Une question par coup', text: 'Chaque monstre vous pose une question de culture générale.' },
   { title: 'Vote secret', text: 'Chacun répond sans voir les autres. La majorité décide.' },
@@ -27,9 +30,10 @@ export default function Home() {
     if (accountName) setTypedName(accountName);
   }, [accountName]);
   const [code, setCode] = useState('');
-  const { send, pending, error, setError } = useRequest();
+  const { send, pending, error, errorKey, setError } = useRequest();
   const disabled = !connected || pending;
-  const name = typedName.trim();
+  // NFC, comme le serveur : un « é » écrit en deux caractères (e + accent, copié depuis macOS) devient un seul.
+  const name = typedName.trim().normalize('NFC');
 
   function enter(emit: (ack: Ack) => void) {
     if (!NAME_PATTERN.test(name)) return setError(NAME_RULE);
@@ -51,15 +55,18 @@ export default function Home() {
         </div>
 
         {/* La troupe face au boss final. */}
-        <div className="panel relative flex h-64 items-end justify-between overflow-hidden px-6 pb-6">
+        {/* Il faut environ 555 px pour toute la scène : quand le cadre est plus étroit (téléphone, tablette, deux
+            colonnes sur un petit portable), la scène est réduite (zoom, selon la largeur du cadre). Si la place
+            manque encore, ce sont les héros qui sont coupés à droite (min-w-0), jamais Archimède. */}
+        <div className="@container panel relative flex h-64 items-end justify-between overflow-hidden px-3 pb-6 sm:px-6">
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-[url('/assets/decor/floor.png')] bg-[length:384px_192px] pixelated opacity-80" />
-          <div className="relative flex items-end gap-1">
+          <div className={`relative flex min-w-0 items-end gap-1 overflow-x-clip ${BANNER_ZOOM}`}>
             <Sprite id="wizard" height={92} />
             <Sprite id="huntress" height={72} />
             <Sprite id="fighter" height={80} />
             <Sprite id="knight" height={80} />
           </div>
-          <Sprite id="archmage" height={170} flip className="relative" />
+          <Sprite id="archmage" height={170} flip className={`relative ${BANNER_ZOOM}`} />
         </div>
 
         <ul className="grid gap-4 sm:grid-cols-3">
@@ -120,7 +127,7 @@ export default function Home() {
           </div>
         </form>
 
-        <ErrorMessage error={error} />
+        <ErrorMessage key={errorKey} error={error} />
         {!connected && <p className="text-gold-300">Connexion au serveur…</p>}
       </div>
     </section>

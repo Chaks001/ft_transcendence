@@ -41,13 +41,15 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
-  login(@Body() body: unknown, @Res({ passthrough: true }) res: Response): Promise<AccountReply> {
-    return this.logIn(res, () => this.accounts.login(body));
+  login(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response): Promise<AccountReply> {
+    return this.logIn(res, () => this.accounts.login(body, clientIp(req)));
   }
 
   @Post('logout')
   @HttpCode(200)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AccountReply> {
+    // Le client envoie {} en JSON. Un formulaire d'un autre site ne le peut pas : il ne déconnecte personne (CSRF).
+    if (!req.is('application/json')) return { ok: false, error: 'Demande invalide.' };
     await this.accounts.closeSession(readCookie(req, SESSION_COOKIE));
     res.clearCookie(SESSION_COOKIE, cookieOptions(0));
     return { ok: true, me: null };
@@ -99,4 +101,13 @@ export class AuthController {
   private async setSession(res: Response, user: User) {
     res.cookie(SESSION_COOKIE, await this.accounts.openSession(user.id), cookieOptions(SESSION_DAYS * 24 * 3600 * 1000));
   }
+}
+
+/**
+ * Adresse IP du visiteur. Derrière nginx, la connexion vient de nginx : il donne la vraie adresse dans X-Real-IP
+ * (et le port du serveur n'est pas ouvert hors de Docker, donc personne d'autre ne peut écrire cet en-tête).
+ */
+function clientIp(req: Request): string {
+  const forwarded = req.headers['x-real-ip'];
+  return (typeof forwarded === 'string' && forwarded) || req.socket.remoteAddress || '';
 }

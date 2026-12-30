@@ -5,8 +5,11 @@ import { NAME_PATTERN, NAME_RULE } from './protocol';
 import type { HeroId } from './rules';
 
 export const EMAIL_MAX_LENGTH = 254;
-/** Assez simple pour ne refuser aucune vraie adresse : quelque chose, @, un domaine avec un point. */
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * Assez simple pour ne refuser aucune vraie adresse : quelque chose, @, un domaine avec un point.
+ * Sans caractère de contrôle (\p{Cc}) : PostgreSQL refuse l'octet NUL dans un texte (erreur 500).
+ */
+const EMAIL_PATTERN = /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u;
 
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;

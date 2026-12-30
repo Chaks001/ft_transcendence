@@ -286,6 +286,8 @@ export class CorridorScene extends Phaser.Scene {
     const ids = new Set(view.players.map((p) => p.id));
     for (const [id, hero] of this.heroes) {
       if (ids.has(id)) continue;
+      // Un héros qui part pendant un bond : on arrête son tween avant de le détruire.
+      this.tweens.killTweensOf(hero.sprite);
       hero.sprite.destroy();
       hero.label.destroy();
       hero.bubble.destroy();
@@ -461,6 +463,9 @@ export class CorridorScene extends Phaser.Scene {
     const restX = MONSTER_X[view.monster.rank];
     // Un groupe : autant de monstres que de cœurs restants (1 cœur chacun), en quinconce derrière le premier.
     const standing = view.monster.count > 1 ? view.monster.hearts : 1;
+    // Groupe déjà vaincu (page rechargée pendant le dévoilement) : rien à dessiner. Avant, le nom et les cœurs
+    // restaient seuls dans le coin en haut à gauche, faute de monstre à suivre.
+    if (standing === 0) return;
     const members = Array.from({ length: standing }, (_, i) => {
       const homeX = restX + i * PACK_SPACING;
       const y = FLOOR_Y - 2 - (i % 2) * 16;
@@ -507,7 +512,10 @@ export class CorridorScene extends Phaser.Scene {
     this.monster = null;
     const parts = [...members.map((m) => m.sprite), name, ...hearts];
     if (fade) this.tweens.add({ targets: parts, alpha: 0, duration: 300, onComplete: () => parts.forEach((p) => p.destroy()) });
-    else parts.forEach((p) => p.destroy());
+    else {
+      this.tweens.killTweensOf(parts);
+      parts.forEach((p) => p.destroy());
+    }
   }
 
   private createAngel(x: number) {

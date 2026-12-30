@@ -37,7 +37,15 @@ export function getState(): ClientState {
 
 export function setState(patch: Partial<ClientState>) {
   state = { ...state, ...patch };
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    // Un abonné qui plante (la scène Phaser, par exemple) ne prive pas les suivants (React) du nouvel état.
+    // L'erreur reste visible dans la console (reportError), elle n'est pas cachée.
+    try {
+      listener();
+    } catch (error) {
+      reportError(error);
+    }
+  }
 }
 
 export function subscribe(listener: () => void): () => void {
@@ -45,15 +53,15 @@ export function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/**
- * Hook React : le composant se redessine seulement quand la partie choisie de l'état change.
- * Le sélecteur doit renvoyer une valeur déjà présente dans l'état (ou un nombre, un texte…), pas un nouvel objet.
- */
 /** Le groupe du joueur a-t-il gagné la partie terminée ? */
 export function hasWon(result: GameResult, playerId: string | null): boolean {
   return result.winner === result.players.find((p) => p.id === playerId)?.team;
 }
 
+/**
+ * Hook React : le composant se redessine seulement quand la partie choisie de l'état change.
+ * Le sélecteur doit renvoyer une valeur déjà présente dans l'état (ou un nombre, un texte…), pas un nouvel objet.
+ */
 export function useStore<T>(selector: (s: ClientState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }

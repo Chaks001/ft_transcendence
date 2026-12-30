@@ -3,6 +3,7 @@
 
 const assert = require('node:assert/strict');
 const shared = require('../shared/dist');
+const { matchPlayers } = require('../server/dist/stats/stats.service');
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -79,6 +80,37 @@ test('classement : victoires, et % de victoires avec 5 parties minimum', () => {
 test('classement : type inconnu refusé', () => {
   assert.ok(shared.isLeaderboardKind('wins'));
   assert.ok(!shared.isLeaderboardKind('xp; DROP TABLE'));
+});
+
+// Résultat d'une course : `victory` dit comment chaque groupe a fini.
+const raceResult = (lions, dragons, players) => ({
+  mode: 'race',
+  winner: lions.won ? 0 : dragons.won ? 1 : null,
+  teams: [
+    { team: 0, name: 'Lions', step: 5, pathLength: 6, victory: null, ...lions },
+    { team: 1, name: 'Dragons', step: 2, pathLength: 6, victory: null, ...dragons },
+  ],
+  players: players.map((p) => ({ name: p.id, hero: 'knight', xp: 10, correct: 2, answered: 3, left: false, ...p })),
+  durationMs: 60_000,
+});
+
+test('enregistrement : « Archimage vaincu » seulement si le boss final est battu', () => {
+  const players = [{ id: 'a', team: 0 }, { id: 'b', team: 1 }];
+  const accounts = new Map([['a', 1], ['b', 2]]);
+  // Les Lions sont devant le boss (étape 5 sur 6) quand les Dragons tombent : victoire, mais boss vivant.
+  const fell = matchPlayers(raceResult({ won: true, victory: 'rivalFell' }, { won: false }, players), accounts);
+  assert.deepEqual(fell.map((p) => [p.userId, p.won, p.bossKill]), [[1, true, false], [2, false, false]]);
+  const boss = matchPlayers(raceResult({ won: true, victory: 'boss' }, { won: false }, players), accounts);
+  assert.deepEqual(boss.map((p) => [p.userId, p.won, p.bossKill]), [[1, true, true], [2, false, false]]);
+});
+
+test('enregistrement : un compte ouvert dans deux onglets ne compte qu’une fois', () => {
+  const players = [{ id: 'onglet1', team: 0 }, { id: 'onglet2', team: 0 }, { id: 'invite', team: 0 }, { id: 'parti', team: 0, left: true }];
+  const accounts = new Map([['onglet1', 7], ['onglet2', 7], ['invite', null], ['parti', 8]]);
+  const lines = matchPlayers(raceResult({ won: true, victory: 'boss' }, { won: false }, players), accounts);
+  assert.deepEqual(lines.map((p) => p.userId), [7, null, null, 8]);
+  assert.deepEqual(lines.map((p) => p.name), ['onglet1', 'onglet2', 'invite', 'parti'], 'toutes les lignes restent dans l’historique');
+  assert.equal(lines[3].won, false, 'partir avant la fin compte comme une défaite');
 });
 
 let failed = 0;

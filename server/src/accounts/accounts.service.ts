@@ -1,7 +1,7 @@
 // Comptes joueurs : inscription, connexion, sessions, profil. Les contrôleurs ne font que lire la requête et répondre.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
   checkEmail,
   checkPassword,
@@ -17,12 +17,14 @@ import { PrismaService } from '../prisma.service';
 import { avatarView, deleteAvatar, detectImageType, saveAvatar } from './avatars';
 import { SESSION_DAYS } from './cookies';
 import type { FortyTwoProfile } from './fortytwo';
+import { LoginLimit } from './login-limit';
 import { hashPassword, verifyPassword } from './password';
 
 /** Refus prévu, avec un message à montrer au joueur (le contrôleur le renvoie tel quel). */
 export class AccountError extends Error {}
 
 const WRONG_LOGIN = 'Email ou mot de passe incorrect.';
+const TOO_MANY_LOGINS = 'Trop d’essais de connexion. Réessayez dans une minute.';
 const EMAIL_TAKEN = 'Un compte existe déjà avec cet email.';
 const USERNAME_TAKEN = 'Ce pseudo est déjà pris.';
 
@@ -49,8 +51,22 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 @Injectable()
-export class AccountsService {
+export class AccountsService implements OnModuleInit {
+  /** Échecs de connexion récents, par email et par adresse IP. */
+  private readonly loginLimit = new LoginLimit();
+
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Au démarrage : les sessions expirées sont effacées. Sans attendre : une base lente ou absente ne retarde pas
+   * le démarrage (le jeu marche sans base) ; ce sera pour le prochain démarrage.
+   */
+  onModuleInit() {
+    this.prisma.session
+      .deleteMany({ where: { expiresAt: { lt: new Date() } } })
+      .then(({ count }) => count && new Logger('Comptes').log(`${count} session(s) expirée(s) effacée(s)`))
+      .catch(() => {});
+  }
 
   /** Ce que le client a le droit de savoir d'un compte (jamais l'empreinte du mot de passe). */
   toMe(user: User): Me {
@@ -93,14 +109,31 @@ export class AccountsService {
     }
   }
 
-  async login(body: unknown): Promise<User> {
+  /** `ip` : adresse du visiteur, pour limiter les essais ratés (force brute). */
+  async login(body: unknown, ip: string): Promise<User> {
     const email = normalizeEmail(field(body, 'email'));
     const password = field(body, 'password');
-    if (!email || !password || password.length > 1024) throw new AccountError(WRONG_LOGIN);
+    // checkEmail : une adresse impossible (octet NUL compris, que PostgreSQL refuse) n'est même pas cherchée.
+    if (checkEmail(email) || !password || password.length > 1024) throw new AccountError(WRONG_LOGIN);
+    // L'essai est compté avant la vérification (voir LoginLimit.begin) : des essais simultanés ne passent pas tous.
+    const attempt = this.loginLimit.begin(email, ip);
+    if (!attempt) throw new AccountError(TOO_MANY_LOGINS);
+    try {
+      const user = await this.checkLogin(email, password);
+      attempt.succeeded();
+      return user;
+    } catch (e) {
+      // Une panne (base indisponible) n'est pas un mauvais mot de passe : l'essai ne compte pas.
+      if (!(e instanceof AccountError)) attempt.cancel();
+      throw e;
+    }
+  }
 
+  private async checkLogin(email: string, password: string): Promise<User> {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user?.passwordHash) {
-      // Même durée qu'un vrai essai : la réponse ne trahit pas si l'email a un compte.
+      // Même durée qu'un vrai essai. Le message, lui, aide le joueur : un compte 42 a le sien, et l'inscription dit
+      // déjà « Un compte existe déjà avec cet email ». Savoir si un email a un compte n'est donc pas un secret ici.
       await hashPassword(password);
       throw new AccountError(user ? 'Ce compte se connecte avec l’intra 42.' : WRONG_LOGIN);
     }
@@ -129,6 +162,11 @@ export class AccountsService {
         return await this.prisma.user.create({ data: { email, username, usernameKey, fortyTwoId: profile.id } });
       } catch (e) {
         if (!isUniqueViolation(e)) throw e;
+        // Deux retours de l'intra au même moment (deux onglets) : l'autre vient de créer ce compte. On le connecte,
+        // au lieu de croire que le pseudo est pris et d'essayer 100 pseudos pour rien.
+        const created = await this.prisma.user.findUnique({ where: { fortyTwoId: profile.id } });
+        if (created) return created;
+        if (await this.prisma.user.findUnique({ where: { email } })) throw new AccountError('email-pris');
       }
     }
     throw new Error('intra 42 : aucun pseudo libre');
@@ -140,7 +178,12 @@ export class AccountsService {
   async openSession(userId: number): Promise<string> {
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);
-    await this.prisma.session.create({ data: { id: sessionId(token), userId, expiresAt } });
+    // Les sessions expirées de ce compte sont effacées au passage : sinon, une session jamais réutilisée
+    // (cookie perdu, autre navigateur) restait en base pour toujours.
+    await this.prisma.$transaction([
+      this.prisma.session.deleteMany({ where: { userId, expiresAt: { lt: new Date() } } }),
+      this.prisma.session.create({ data: { id: sessionId(token), userId, expiresAt } }),
+    ]);
     return token;
   }
 
@@ -183,9 +226,21 @@ export class AccountsService {
     const type = detectImageType(data);
     if (!type) throw new AccountError('L’avatar doit être une image PNG, JPEG ou WebP.');
     const avatar = await saveAvatar(user.id, data, type);
-    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { avatar } });
+    // L'ancienne image n'est remplacée que si personne ne l'a changée entre-temps (deux envois au même moment) ;
+    // sinon, ou si la base est en panne, la nouvelle image est effacée : aucun fichier ne reste orphelin sur le disque.
+    let count: number;
+    try {
+      ({ count } = await this.prisma.user.updateMany({ where: { id: user.id, avatar: user.avatar }, data: { avatar } }));
+    } catch (e) {
+      await deleteAvatar(avatar);
+      throw e;
+    }
+    if (count === 0) {
+      await deleteAvatar(avatar);
+      throw new AccountError('Votre avatar vient de changer. Réessayez.');
+    }
     await deleteAvatar(user.avatar);
-    return updated;
+    return this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
   }
 
   /**
@@ -195,8 +250,11 @@ export class AccountsService {
   async setHero(user: User, body: unknown): Promise<User> {
     const hero = field(body, 'hero');
     if (!isHero(hero)) throw new AccountError('Ce héros n’existe pas.');
-    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { avatarHero: hero, avatar: null } });
+    // Comme pour setAvatar : seulement si l'image n'a pas changé entre-temps (un envoi au même moment), sinon
+    // l'image envoyée resterait sur le disque sans que la base la connaisse.
+    const { count } = await this.prisma.user.updateMany({ where: { id: user.id, avatar: user.avatar }, data: { avatarHero: hero, avatar: null } });
+    if (count === 0) throw new AccountError('Votre avatar vient de changer. Réessayez.');
     await deleteAvatar(user.avatar);
-    return updated;
+    return this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
   }
 }

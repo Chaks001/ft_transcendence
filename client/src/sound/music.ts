@@ -57,7 +57,9 @@ function update() {
     musicBus = new GainNode(context, { gain: musicOff ? 0 : VOLUME });
     musicBus.connect(master);
   }
-  if (playing?.track === wanted) return;
+  // Musique coupée : rien n'est téléchargé ni joué (plusieurs Mo par région). Elle reprend si on la rallume.
+  const target = musicOff ? null : wanted;
+  if (playing?.track === target) return;
 
   // L'ancienne musique s'éteint doucement.
   if (playing) {
@@ -66,12 +68,12 @@ function update() {
     old.source.stop(context.currentTime + FADE_SECONDS);
     playing = null;
   }
-  const track = wanted;
+  const track = target;
   if (!track) return;
   const bus = musicBus;
   void loadBuffer(`/assets/music/${TRACKS[track].file}`, context).then((buffer) => {
     // Le joueur a pu changer d'écran pendant le chargement.
-    if (!buffer || wanted !== track || playing) return;
+    if (!buffer || wanted !== track || musicOff || playing) return;
     const source = new AudioBufferSourceNode(context, { buffer, loop: TRACKS[track].loop });
     const gain = new GainNode(context, { gain: 0 });
     source.connect(gain).connect(bus);
@@ -92,6 +94,7 @@ export function setMusicOff(value: boolean) {
   musicOff = value;
   writeStored(MUSIC_OFF_KEY, value ? '1' : '0');
   if (musicBus) fade(musicBus, value ? 0 : VOLUME, 0.3);
+  update();
 }
 
 // Pour les tests à la main dans la console (développement seulement).

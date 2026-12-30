@@ -2,13 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Keyb
 import { MESSAGE_MAX_LENGTH, type ChatMessage, type Friend } from '@quiz/shared';
 import { openAccountPage, openPlayer, useAccount } from '../net/account';
 import { backToList, closeChat, inviteFriend, loadOlder, markRead, notifyTyping, openChat, sendMessage, useChat } from '../net/chat';
-import { blockPlayer, useFriends } from '../net/friends';
+import { blockPlayer, blockQuestion, useFriends } from '../net/friends';
 import { request, socket } from '../net/socket';
 import { useStore } from '../net/store';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import ErrorMessage from '../ui/ErrorMessage';
-import { Presence } from './Friends';
+import { FriendsLoading, Presence } from './Friends';
 import { useAction } from './useAction';
 
 const timeFormat = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' });
@@ -28,15 +28,24 @@ export default function ChatDock() {
   const open = useChat((s) => s.open);
   const list = useFriends();
   const unread = list?.friends.reduce((sum, f) => sum + f.unread, 0) ?? 0;
+  const toggle = useRef<HTMLButtonElement>(null);
+  // Échap ferme le chat ; le focus revient sur ce bouton, au lieu de repartir en haut de la page.
+  const closeWithKeyboard = () => {
+    closeChat();
+    toggle.current?.focus();
+  };
 
   return (
     <>
-      {open && <ChatWindow />}
+      {open && <ChatWindow onEscape={closeWithKeyboard} />}
       <button
+        ref={toggle}
         type="button"
         onClick={() => (open ? closeChat() : openChat())}
+        onKeyDown={(e) => e.key === 'Escape' && open && closeWithKeyboard()}
         aria-expanded={open}
-        aria-label={unread > 0 ? `Messages, ${unread} non lu${unread > 1 ? 's' : ''}` : 'Messages'}
+        // Le nom lu contient le texte visible (« Fermer » ou « Messages ») : la commande vocale le retrouve.
+        aria-label={open ? 'Fermer les messages' : unread > 0 ? `Messages, ${unread} non lu${unread > 1 ? 's' : ''}` : 'Messages'}
         className="fixed right-3 bottom-3 z-40 flex items-center gap-1.5 border-[3px] border-ink bg-stone-800 px-2 py-1 text-sm font-semibold shadow-[0_3px_0_var(--color-ink)] hover:bg-stone-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-gold-300"
       >
         {open ? 'Fermer' : 'Messages'}
@@ -46,7 +55,7 @@ export default function ChatDock() {
   );
 }
 
-function ChatWindow() {
+function ChatWindow({ onEscape }: { onEscape: () => void }) {
   const friendId = useChat((s) => s.friendId);
   const list = useFriends();
   const friend = list?.friends.find((f) => f.id === friendId) ?? null;
@@ -55,7 +64,7 @@ function ChatWindow() {
     <section
       aria-label="Messages"
       // Échap ferme le chat, où que soit le curseur dans la fenêtre.
-      onKeyDown={(e) => e.key === 'Escape' && closeChat()}
+      onKeyDown={(e) => e.key === 'Escape' && onEscape()}
       className="panel fixed right-3 bottom-14 z-40 flex h-[min(55dvh,22rem)] w-[min(calc(100vw-1.5rem),20rem)] flex-col overflow-hidden text-sm text-parchment"
     >
       {/* Une seule colonne, pour cacher le moins possible de l'écran : la liste des amis OU une conversation. */}
@@ -72,7 +81,7 @@ function ChatWindow() {
 function FriendList({ selected }: { selected: number | null }) {
   const list = useFriends();
   const inLobby = useStore((s) => s.lobby !== null);
-  if (!list) return <p className="p-4">Chargement…</p>;
+  if (!list) return <FriendsLoading className="p-4" />;
 
   return (
     <>
@@ -103,8 +112,10 @@ function FriendList({ selected }: { selected: number | null }) {
                   <Presence online={friend.online} />
                 </span>
                 {friend.unread > 0 && (
-                  <span className="bg-blood-500 px-1.5 text-sm font-semibold" aria-label={`${friend.unread} non lu${friend.unread > 1 ? 's' : ''}`}>
+                  <span className="bg-blood-500 px-1.5 text-sm font-semibold">
                     {friend.unread}
+                    {/* Un aria-label sur un simple <span> est ignoré : le texte caché est lu, lui. */}
+                    <span className="sr-only"> non lu{friend.unread > 1 ? 's' : ''}</span>
                   </span>
                 )}
               </button>
@@ -126,8 +137,11 @@ function ConversationView({ friend }: { friend: Friend }) {
   const [confirmBlock, setConfirmBlock] = useState(false);
   const { run, pending, error } = useAction();
   const scroller = useRef<HTMLDivElement>(null);
-  /** Hauteur du contenu avant le chargement de messages plus anciens (pour ne pas faire sauter l'affichage). */
-  const heightBefore = useRef<number | null>(null);
+  /** Premier message et hauteur du contenu au dernier défilement : pour reconnaître des messages plus anciens ajoutés en haut. */
+  const previous = useRef<{ firstId?: number; height: number }>({ height: 0 });
+  /** Un envoi attend la réponse du serveur. Un ref, et pas `pending` : deux Entrée très rapprochées
+      arrivent avant que React ait affiché le bouton grisé. */
+  const sending = useRef(false);
 
   const messages = conversation?.messages ?? [];
   const unreadFromFriend = messages.some((m) => m.from === friend.id && m.readAt === null);
@@ -145,39 +159,47 @@ function ConversationView({ friend }: { friend: Friend }) {
 
   // Défilement : en bas à chaque nouveau message, sauf quand on vient de charger des messages plus anciens
   // (on garde alors le même message sous les yeux). useLayoutEffect : avant que l'écran soit redessiné, sans saut.
+  // Avant, la hauteur était notée au clic sur « Messages plus anciens » : si ce chargement échouait, elle restait notée
+  // et le message suivant ne faisait plus descendre la fenêtre. On compare maintenant le premier message affiché.
+  const firstId = messages[0]?.id;
   const lastId = messages.at(-1)?.id;
   useLayoutEffect(() => {
     const box = scroller.current;
     if (!box) return;
-    if (heightBefore.current !== null) {
-      box.scrollTop += box.scrollHeight - heightBefore.current;
-      heightBefore.current = null;
-    } else {
-      box.scrollTop = box.scrollHeight;
-    }
-  }, [messages.length, lastId, typing]);
+    const before = previous.current;
+    const olderAdded = before.firstId !== undefined && firstId !== undefined && firstId < before.firstId;
+    if (olderAdded) box.scrollTop += box.scrollHeight - before.height;
+    else box.scrollTop = box.scrollHeight;
+    previous.current = { firstId, height: box.scrollHeight };
+  }, [firstId, messages.length, lastId, typing]);
 
   function older() {
-    heightBefore.current = scroller.current?.scrollHeight ?? null;
     void loadOlder(friend.id);
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (sending.current) return;
+    sending.current = true;
     const content = text;
     void run(async () => {
-      const problem = await sendMessage(friend.id, content);
-      if (!problem) setText('');
-      return problem;
+      try {
+        const problem = await sendMessage(friend.id, content);
+        if (!problem) setText('');
+        return problem;
+      } finally {
+        sending.current = false;
+      }
     });
   }
 
-  /** Entrée envoie, Maj + Entrée passe à la ligne. */
+  /** Entrée envoie, Maj + Entrée passe à la ligne. Comme le bouton Envoyer : rien si le message est vide. */
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      event.currentTarget.form?.requestSubmit();
-    }
+    // isComposing : l'Entrée qui valide un caractère (clavier chinois, japonais…) n'envoie pas le message.
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    // requestSubmit() envoie le formulaire même si le bouton Envoyer est grisé : on vérifie nous-mêmes.
+    if (text.trim()) event.currentTarget.form?.requestSubmit();
   }
 
   // Le dernier de mes messages lu par l'ami porte la mention « Vu ».
@@ -224,7 +246,7 @@ function ConversationView({ friend }: { friend: Friend }) {
         </span>
         {confirmBlock && (
           <p className="w-full text-sm">
-            Bloquer {friend.username} ? Vous ne serez plus amis, et il ne pourra plus vous écrire ni vous redemander.
+            {blockQuestion(friend.username)}
           </p>
         )}
       </header>
@@ -239,7 +261,8 @@ function ConversationView({ friend }: { friend: Friend }) {
         {!conversation || (conversation.loading && messages.length === 0) ? (
           <p className="m-auto text-parchment/70">Chargement…</p>
         ) : messages.length === 0 ? (
-          <p className="m-auto text-center text-parchment/70">Pas encore de message. Dites bonjour à {friend.username} !</p>
+          // Après un échec, on ne sait pas s'il y a des messages : seule l'erreur est affichée.
+          !conversation.error && <p className="m-auto text-center text-parchment/70">Pas encore de message. Dites bonjour à {friend.username} !</p>
         ) : (
           messages.map((message) => (
             <Bubble key={message.id} message={message} mine={message.from !== friend.id} friend={friend} seen={message.id === lastSeen} myName={me?.username ?? ''} />

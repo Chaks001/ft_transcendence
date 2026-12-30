@@ -9,6 +9,8 @@ const REGION_TRACK: Record<BiomeId, Track> = { forest: 'forest', desert: 'desert
 const BOSS_TRACK: Record<BiomeId, Track> = { forest: 'bossForest', desert: 'bossDesert', castle: 'boss' };
 
 function chooseTrack(s: ClientState): Track | null {
+  // Onglet écarté (« Partie ouverte ailleurs ») : silence, sinon deux onglets jouaient leur musique en même temps.
+  if (s.kicked) return null;
   if (s.lobby && s.result) return hasWon(s.result, s.playerId) ? 'victory' : null;
   if (!s.lobby || s.lobby.status !== 'playing' || !s.game) return 'menu';
   // Le groupe du joueur est toujours le premier.
